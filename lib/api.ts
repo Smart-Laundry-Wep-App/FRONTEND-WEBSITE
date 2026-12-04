@@ -4,8 +4,9 @@
  */
 import Cookies from "js-cookie";
 
-export const API_BASE_URL =
-  (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api").replace(/\/+$/, "");
+export const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api"
+).replace(/\/+$/, "");
 
 const TOKEN_KEY = "sca_auth_token";
 const USER_KEY = "sca_auth_user";
@@ -177,35 +178,72 @@ export async function apiRequest<T = unknown>(
   }
 }
 
-// REST methods helpers
-export const api = {
-  get: <T = unknown>(endpoint: string, options?: RequestOptions) =>
-    apiRequest<T>(endpoint, { ...options, method: "GET" }),
 
-  post: <T = unknown>(endpoint: string, body?: unknown, options?: RequestOptions) =>
+// REST methods helpers
+
+// Mengecek apakah body merupakan FormData (untuk upload file)
+const isFormData = (body: unknown): body is FormData => {
+  return typeof FormData !== "undefined" && body instanceof FormData;
+};
+
+export const api = {
+  // GET: Mengambil data dari backend
+  get: <T = unknown>(
+    endpoint: string,
+    options?: RequestOptions
+  ) =>
+    apiRequest<T>(endpoint, {
+      ...options,
+      method: "GET",
+    }),
+
+  // POST: Mengirim data baru ke backend
+  post: <T = unknown>(
+    endpoint: string,
+    body?: unknown,
+    options?: RequestOptions
+  ) =>
     apiRequest<T>(endpoint, {
       ...options,
       method: "POST",
-      body: body instanceof FormData ? body : JSON.stringify(body),
+      body: isFormData(body) ? body : JSON.stringify(body),
     }),
 
-  put: <T = unknown>(endpoint: string, body?: unknown, options?: RequestOptions) =>
+  // PUT: Memperbarui seluruh data
+  put: <T = unknown>(
+    endpoint: string,
+    body?: unknown,
+    options?: RequestOptions
+  ) =>
     apiRequest<T>(endpoint, {
       ...options,
       method: "PUT",
-      body: body instanceof FormData ? body : JSON.stringify(body),
+      body: isFormData(body) ? body : JSON.stringify(body),
     }),
 
-  patch: <T = unknown>(endpoint: string, body?: unknown, options?: RequestOptions) =>
+  // PATCH: Memperbarui sebagian data
+  patch: <T = unknown>(
+    endpoint: string,
+    body?: unknown,
+    options?: RequestOptions
+  ) =>
     apiRequest<T>(endpoint, {
       ...options,
       method: "PATCH",
-      body: body instanceof FormData ? body : JSON.stringify(body),
+      body: isFormData(body) ? body : JSON.stringify(body),
     }),
 
-  delete: <T = any>(endpoint: string, options?: RequestOptions) =>
-    apiRequest<T>(endpoint, { ...options, method: "DELETE" }),
+  // DELETE: Menghapus data dari backend
+  delete: <T = unknown>(
+    endpoint: string,
+    options?: RequestOptions
+  ) =>
+    apiRequest<T>(endpoint, {
+      ...options,
+      method: "DELETE",
+    }),
 };
+
 
 // Specialized Auth Service
 export const authApi = {

@@ -2,8 +2,7 @@
 
 import { useEffect, useMemo, useState, useRef, type FormEvent } from "react";
 import Link from "next/link";
-import { orderSchema } from "@/lib/validations/order.schema";
-import { X, User, Phone, WashingMachine, Scale, Coins, AlertCircle, ClipboardList, ChevronDown, Trash2 } from "lucide-react";
+import { X, User, Phone, WashingMachine, Scale, Coins, AlertCircle, ClipboardList, ChevronDown, Pencil, Trash2 } from "lucide-react";
 import Header from "@/components/Header";
 import {
   SearchBox,
@@ -21,11 +20,14 @@ interface LaundryOrder {
   id: string;
   customer: string;
   phone: string;
+  serviceId?: string | null;
   service: string;
+  unit?: string;
   weight: number;
   pricePerKg: number;
   status: string;
   createdAt: string;
+  notes?: string;
 }
 
 interface CatalogService {
@@ -70,20 +72,20 @@ function getAddOrderFieldError(field: AddOrderField, value: string, unit = "kg")
   const trimmedValue = value.trim();
   switch (field) {
     case "customer":
-      if (!trimmedValue) return "Nama pelanggan wajib diisi.";
-      if (/[0-9]/.test(trimmedValue)) return "Nama pelanggan wajib diisi dengan huruf, bukan angka.";
-      if (!/^[a-zA-Z\s'.\-]+$/.test(trimmedValue)) return "Masukkan nama pelanggan dengan huruf yang valid.";
+      if (trimmedValue.length < 2) return "Nama pelanggan minimal 2 karakter.";
+      if (trimmedValue.length > 120) return "Nama pelanggan maksimal 120 karakter.";
       return "";
     case "phone":
-      if (!trimmedValue) return "Nomor telepon wajib diisi.";
-      if (/[a-zA-Z]/.test(trimmedValue)) return "Nomor telepon wajib diisi dengan angka, bukan huruf.";
-      if (!/^[0-9]+$/.test(trimmedValue)) return "Nomor telepon hanya boleh berisi angka.";
+      if (!/^[0-9+\s-]+$/.test(trimmedValue)) return "Nomor telepon hanya boleh berisi angka, spasi, +, atau -.";
+      if (trimmedValue.replace(/\D/g, "").length < 8) return "Nomor telepon minimal 8 digit.";
+      if (trimmedValue.length > 32) return "Nomor telepon maksimal 32 karakter.";
       return "";
     case "service":
       return trimmedValue ? "" : "Jenis layanan wajib dipilih.";
     case "weight": {
       const weight = Number(value);
       if (!Number.isFinite(weight) || weight < 1) return `Jumlah minimal 1 ${unit}.`;
+      if (weight > 500) return "Jumlah maksimal 500.";
       if (unit.toLowerCase() === "kg" && Math.abs(weight * 10 - Math.round(weight * 10)) > 1e-8) {
         return "Berat hanya dapat menggunakan satu angka desimal.";
       }
@@ -100,28 +102,44 @@ function getAddOrderFieldError(field: AddOrderField, value: string, unit = "kg")
   }
 }
 
-/* ─── ADD ORDER MODAL ─── */
-interface AddOrderModalProps {
+/* ─── ORDER FORM MODAL ─── */
+interface OrderModalProps {
   onClose: () => void;
   onSubmit: (e: FormEvent<HTMLFormElement>) => void;
   formError: string;
   saving: boolean;
   services: CatalogService[];
+  order?: LaundryOrder;
 }
 
-function AddOrderModal({ onClose, onSubmit, formError, saving, services }: AddOrderModalProps) {
+function OrderModal({ onClose, onSubmit, formError, saving, services, order }: OrderModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
-  const [weight, setWeight] = useState("1");
-  const [serviceId, setServiceId] = useState(services[0]?.id ?? "");
-  const selectedService = services.find((service) => service.id === serviceId);
-  const [price, setPrice] = useState(services[0]?.price ?? 9500);
+  const originalServiceId = order?.serviceId ||
+    services.find((service) => service.name === order?.service)?.id ||
+    order?.service ||
+    "";
+  const [customer, setCustomer] = useState(order?.customer ?? "");
+  const [phone, setPhone] = useState(order?.phone ?? "");
+  const [notes, setNotes] = useState(order?.notes ?? "");
+  const [weight, setWeight] = useState(String(order?.weight ?? 1));
+  const [serviceId, setServiceId] = useState(originalServiceId || services[0]?.id || "");
+  const fallbackService = order && !services.some((service) => service.id === serviceId)
+    ? {
+        id: serviceId,
+        name: order.service,
+        price: order.pricePerKg,
+        unit: order.unit ?? "kg",
+      }
+    : undefined;
+  const selectedService = services.find((service) => service.id === serviceId) ?? fallbackService;
+  const [price, setPrice] = useState(order?.pricePerKg ?? services[0]?.price ?? 9500);
   const [visible, setVisible] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<AddOrderField, string>>>({});
 
   useEffect(() => {
-    if (!services.some((service) => service.id === serviceId)) {
-      setServiceId(services[0]?.id ?? "");
-      if (services[0]) setPrice(services[0].price);
+    if (!serviceId && services[0]) {
+      setServiceId(services[0].id);
+      setPrice(services[0].price);
     }
   }, [services, serviceId]);
 
@@ -172,8 +190,8 @@ function AddOrderModal({ onClose, onSubmit, formError, saving, services }: AddOr
             <ClipboardList size={22} strokeWidth={2} />
           </div>
           <div className="om-header-copy">
-            <h2 id="om-title">Tambah Pesanan</h2>
-            <p>Isi data pelanggan &amp; detail layanan laundry</p>
+            <h2 id="om-title">{order ? "Edit Pesanan" : "Tambah Pesanan"}</h2>
+            <p>{order ? `Perbarui pesanan ${order.id}` : "Isi data pelanggan &amp; detail layanan laundry"}</p>
           </div>
           <button className="om-close" type="button" aria-label="Tutup" onClick={onClose}>
             <X size={18} />
@@ -194,29 +212,15 @@ function AddOrderModal({ onClose, onSubmit, formError, saving, services }: AddOr
                   id="om-customer"
                   name="customer"
                   required
-                  maxLength={80}
+                  maxLength={120}
                   placeholder="Nama lengkap pelanggan"
                   autoComplete="off"
-                  onChange={(e) => validateField("customer", e.currentTarget.value)}
+                  value={customer}
+                  onChange={(e) => {
+                    setCustomer(e.currentTarget.value);
+                    validateField("customer", e.currentTarget.value);
+                  }}
                   onBlur={(e) => validateField("customer", e.currentTarget.value)}
-                  onKeyDown={(e) => {
-                    if (/^[0-9]$/.test(e.key)) {
-                      e.preventDefault();
-                      setFieldErrors((current) => ({
-                        ...current,
-                        customer: "Nama pelanggan wajib diisi dengan huruf, bukan angka.",
-                      }));
-                    }
-                  }}
-                  onPaste={(e) => {
-                    if (/[0-9]/.test(e.clipboardData.getData("text"))) {
-                      e.preventDefault();
-                      setFieldErrors((current) => ({
-                        ...current,
-                        customer: "Nama pelanggan wajib diisi dengan huruf, bukan angka.",
-                      }));
-                    }
-                  }}
                 />
               </div>
               {fieldErrors.customer && <small className="om-field-error">{fieldErrors.customer}</small>}
@@ -229,36 +233,16 @@ function AddOrderModal({ onClose, onSubmit, formError, saving, services }: AddOr
                   id="om-phone"
                   name="phone"
                   required
-                  maxLength={20}
+                  maxLength={32}
                   type="tel"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  placeholder="08xxxxxxxxxx"
-                  onChange={(e) => validateField("phone", e.currentTarget.value)}
+                  inputMode="tel"
+                  placeholder="+628xxxxxxxxxx"
+                  value={phone}
+                  onChange={(e) => {
+                    setPhone(e.currentTarget.value);
+                    validateField("phone", e.currentTarget.value);
+                  }}
                   onBlur={(e) => validateField("phone", e.currentTarget.value)}
-                  onKeyDown={(e) => {
-                    if (
-                      e.key.length === 1 &&
-                      !/^[0-9]$/.test(e.key) &&
-                      !e.ctrlKey &&
-                      !e.metaKey
-                    ) {
-                      e.preventDefault();
-                      setFieldErrors((current) => ({
-                        ...current,
-                        phone: "Nomor telepon wajib diisi dengan angka, bukan huruf.",
-                      }));
-                    }
-                  }}
-                  onPaste={(e) => {
-                    if (!/^[0-9]+$/.test(e.clipboardData.getData("text"))) {
-                      e.preventDefault();
-                      setFieldErrors((current) => ({
-                        ...current,
-                        phone: "Nomor telepon wajib diisi dengan angka, bukan huruf.",
-                      }));
-                    }
-                  }}
                 />
               </div>
               {fieldErrors.phone && <small className="om-field-error">{fieldErrors.phone}</small>}
@@ -276,25 +260,30 @@ function AddOrderModal({ onClose, onSubmit, formError, saving, services }: AddOr
                   name="serviceId"
                   required
                   value={serviceId}
-                  disabled={!services.length}
+                  disabled={!services.length && !fallbackService}
                   onChange={(event) => {
-                    const service = services.find((item) => item.id === event.target.value);
+                    const service = services.find((item) => item.id === event.target.value) ?? fallbackService;
                     setServiceId(event.target.value);
                     if (service) setPrice(service.price);
                     validateField("service", event.target.value);
                   }}
                 >
+                  {fallbackService && (
+                    <option value={fallbackService.id}>
+                      {fallbackService.name} · Rp {fallbackService.price.toLocaleString("id-ID")}/{fallbackService.unit}
+                    </option>
+                  )}
                   {services.length ? services.map((service) => (
                     <option key={service.id} value={service.id}>
                       {service.name} · Rp {service.price.toLocaleString("id-ID")}/{service.unit}
                     </option>
-                  )) : <option value="">Tidak ada layanan aktif</option>}
+                  )) : !fallbackService && <option value="">Tidak ada layanan aktif</option>}
                 </select>
                 <span className="om-select-arrow"><ChevronDown size={14} /></span>
               </div>
               {fieldErrors.service && <small className="om-field-error">{fieldErrors.service}</small>}
             </div>
-            <div className="om-field om-field--anim" style={{ "--i": 3 } as React.CSSProperties}>
+            {!order && <div className="om-field om-field--anim" style={{ "--i": 3 } as React.CSSProperties}>
               <label htmlFor="om-status">Status Pesanan</label>
               <div className="om-input-wrap om-select-wrap">
                 <span className="om-input-icon"><ClipboardList size={16} /></span>
@@ -303,7 +292,7 @@ function AddOrderModal({ onClose, onSubmit, formError, saving, services }: AddOr
                 </select>
                 <span className="om-select-arrow"><ChevronDown size={14} /></span>
               </div>
-            </div>
+            </div>}
           </div>
 
           {/* Row 3: Berat + Tarif */}
@@ -356,8 +345,23 @@ function AddOrderModal({ onClose, onSubmit, formError, saving, services }: AddOr
             </div>
           </div>
 
+          {order && (
+            <div className="om-field om-field--anim" style={{ "--i": 6 } as React.CSSProperties}>
+              <label htmlFor="om-notes">Catatan Pesanan</label>
+              <textarea
+                id="om-notes"
+                name="notes"
+                className="om-textarea"
+                maxLength={2000}
+                value={notes}
+                onChange={(event) => setNotes(event.currentTarget.value)}
+                placeholder="Catatan khusus untuk pesanan"
+              />
+            </div>
+          )}
+
           {/* Live total */}
-          <div className="om-total om-field--anim" style={{ "--i": 6 } as React.CSSProperties}>
+          <div className="om-total om-field--anim" style={{ "--i": 7 } as React.CSSProperties}>
             <div className="om-total-label">
               <span>Estimasi Total</span>
               <span className="om-total-formula">{weightValue.toLocaleString("id-ID", { maximumFractionDigits: 1 })} {selectedService?.unit ?? "unit"} × {formatRupiah(price)}</span>
@@ -379,7 +383,7 @@ function AddOrderModal({ onClose, onSubmit, formError, saving, services }: AddOr
               Batal
             </button>
             <button type="submit" className="om-btn-submit" disabled={saving}>
-              {saving ? "Menyimpan..." : "Simpan Pesanan"}
+              {saving ? "Menyimpan..." : order ? "Simpan Perubahan" : "Simpan Pesanan"}
             </button>
           </div>
         </form>
@@ -394,6 +398,7 @@ export default function KelolaPesanan() {
   const [catalogServices, setCatalogServices] = useState<CatalogService[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingOrder, setEditingOrder] = useState<LaundryOrder | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Semua");
   const [page, setPage] = useState(1);
@@ -464,7 +469,7 @@ export default function KelolaPesanan() {
     setPage(1);
   }
 
-  async function addOrder(event: FormEvent<HTMLFormElement>) {
+  async function saveOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError("");
 
@@ -473,39 +478,43 @@ export default function KelolaPesanan() {
     const customer = String(formData.get("customer") ?? "").trim();
     const phone = String(formData.get("phone") ?? "").trim();
     const serviceId = String(formData.get("serviceId") ?? "").trim();
-    const service = catalogServices.find((item) => item.id === serviceId);
+    const originalServiceId = editingOrder?.serviceId ||
+      catalogServices.find((item) => item.name === editingOrder?.service)?.id ||
+      editingOrder?.service;
+    const service = catalogServices.find((item) => item.id === serviceId) ??
+      (editingOrder && serviceId === originalServiceId
+        ? {
+            id: serviceId,
+            name: editingOrder.service,
+            price: editingOrder.pricePerKg,
+            unit: editingOrder.unit ?? "kg",
+          }
+        : undefined);
     const weight = Number(formData.get("weight"));
     const pricePerKg = Number(formData.get("pricePerKg"));
+    const notes = String(formData.get("notes") ?? "").trim();
     const status = String(formData.get("status") ?? "");
 
-    if (!customer || !phone || !service || !STATUSES.includes(status)) {
+    if (!service || (!editingOrder && !STATUSES.includes(status))) {
       setFormError("Lengkapi semua data pesanan dengan benar.");
+      return;
+    }
+
+    const customerError = getAddOrderFieldError("customer", customer);
+    if (customerError) {
+      setFormError(customerError);
+      return;
+    }
+
+    const phoneError = getAddOrderFieldError("phone", phone);
+    if (phoneError) {
+      setFormError(phoneError);
       return;
     }
 
     const weightError = getAddOrderFieldError("weight", String(weight), service.unit);
     if (weightError) {
       setFormError(weightError);
-      return;
-    }
-
-    // 2. Validasi Nomor Telepon: huruf tolak, harus angka
-    if (/[a-zA-Z]/.test(phone)) {
-      setFormError("Nomor telepon tidak boleh mengandung huruf (hanya angka).");
-      return;
-    }
-    if (!/^[0-9]+$/.test(phone.replace(/[\s\-+]/g, ""))) {
-      setFormError("Nomor telepon hanya boleh berisi format angka yang valid.");
-      return;
-    }
-
-    // 3. Validasi Nama: wajib huruf, angka tolak
-    if (/[0-9]/.test(customer)) {
-      setFormError("Nama pelanggan wajib berupa huruf (angka ditolak).");
-      return;
-    }
-    if (!/^[a-zA-Z\s'.\-]+$/.test(customer)) {
-      setFormError("Nama pelanggan hanya boleh berisi huruf dan tanda baca nama.");
       return;
     }
 
@@ -516,20 +525,42 @@ export default function KelolaPesanan() {
 
     setSaving(true);
     try {
-      const response = await api.post<LaundryOrder>("/orders", {
-        customer,
-        phone,
-        serviceId: service.id,
-        weight,
-        pricePerKg,
-        status,
-      });
-      setOrders((current) => [response.data, ...current]);
+      if (editingOrder) {
+        const response = await api.put<LaundryOrder>(
+          `/orders/${encodeURIComponent(editingOrder.id)}`,
+          {
+            customer,
+            phone,
+            ...(
+              service.id !== originalServiceId
+                ? { serviceId: service.id }
+                : {}
+            ),
+            weight,
+            pricePerKg,
+            notes,
+          },
+        );
+        setOrders((current) => current.map((order) => order.id === editingOrder.id
+          ? { ...response.data, status: normalizeOrderStatus(response.data.status) }
+          : order));
+      } else {
+        const response = await api.post<LaundryOrder>("/orders", {
+          customer,
+          phone,
+          serviceId: service.id,
+          weight,
+          pricePerKg,
+          status,
+        });
+        setOrders((current) => [response.data, ...current]);
+      }
       setStorageError("");
       setSearch("");
       setStatusFilter("Semua");
       setPage(1);
       setIsFormOpen(false);
+      setEditingOrder(null);
       form.reset();
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "Pesanan gagal disimpan.");
@@ -602,6 +633,7 @@ export default function KelolaPesanan() {
 
           <PrimaryButton type="button" onClick={() => {
             setFormError("");
+            setEditingOrder(null);
             setIsFormOpen(true);
           }}>
             Tambah Pesanan
@@ -658,7 +690,7 @@ export default function KelolaPesanan() {
               </td>
               <td>
                 <strong>{order.service}</strong>
-                <small>{order.weight} kg · {formatRupiah(order.weight * order.pricePerKg)}</small>
+                <small>{order.weight} {order.unit ?? "kg"} · {formatRupiah(order.weight * order.pricePerKg)}</small>
               </td>
               <td>
                 <select
@@ -667,21 +699,39 @@ export default function KelolaPesanan() {
                   value={order.status}
                   onChange={(event) => updateStatus(order.id, event.target.value)}
                 >
+                  {!STATUSES.includes(order.status) && (
+                    <option value={order.status}>{order.status}</option>
+                  )}
                   {STATUSES.map((status) => (
                     <option key={status} value={status}>{status}</option>
                   ))}
                 </select>
               </td>
               <td>
-                <button
-                  type="button"
-                  className="order-delete-button order-delete-row"
-                  aria-label={`Hapus pesanan ${order.id}`}
-                  onClick={() => deleteOrder(order.id)}
-                >
-                  <Trash2 size={16} />
-                  Delete
-                </button>
+                <div className="order-row-actions">
+                  <button
+                    type="button"
+                    className="order-edit-button order-edit-row"
+                    aria-label={`Edit pesanan ${order.id}`}
+                    onClick={() => {
+                      setFormError("");
+                      setEditingOrder(order);
+                      setIsFormOpen(true);
+                    }}
+                  >
+                    <Pencil size={15} />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="order-delete-button order-delete-row"
+                    aria-label={`Hapus pesanan ${order.id}`}
+                    onClick={() => deleteOrder(order.id)}
+                  >
+                    <Trash2 size={15} />
+                    Hapus
+                  </button>
+                </div>
               </td>
             </tr>
           )) : (
@@ -707,12 +757,16 @@ export default function KelolaPesanan() {
       </section>
 
       {isFormOpen && (
-        <AddOrderModal
-          onClose={() => setIsFormOpen(false)}
-          onSubmit={addOrder}
+        <OrderModal
+          onClose={() => {
+            setIsFormOpen(false);
+            setEditingOrder(null);
+          }}
+          onSubmit={saveOrder}
           formError={formError}
           saving={saving}
           services={catalogServices}
+          order={editingOrder ?? undefined}
         />
       )}
     </>
