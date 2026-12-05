@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut, Check, Loader2 } from "lucide-react";
+import { authApi } from "@/lib/api";
 
 export default function Logout() {
   const [status, setStatus] = useState<"processing" | "success">("processing");
@@ -12,16 +13,12 @@ export default function Logout() {
     let isMounted = true;
 
     const performLogout = async () => {
-      // 1. Bersihkan sesi admin dari storage dan cookies
+      // 1. Revoke JWT di server MySQL, hapus HttpOnly cookie & bersihkan storage
       try {
+        await authApi.logout();
         if (typeof window !== "undefined") {
           localStorage.clear();
           sessionStorage.clear();
-          document.cookie.split(";").forEach((cookie) => {
-            const eqPos = cookie.indexOf("=");
-            const name = eqPos > -1 ? cookie.substr(0, eqPos) : cookie;
-            document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/`;
-          });
         }
       } catch (err) {
         console.error("Pembersihan sesi error:", err);

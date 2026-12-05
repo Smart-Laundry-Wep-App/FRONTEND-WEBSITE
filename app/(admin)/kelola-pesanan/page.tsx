@@ -269,11 +269,151 @@ function AddOrderModal({ onClose, onSubmit, formError }: AddOrderModalProps) {
   );
 }
 
+/* ─── UPDATE WEIGHT MODAL ─── */
+interface UpdateWeightModalProps {
+  order: LaundryOrder;
+  onClose: () => void;
+  onSave: (orderId: string, weight: number) => Promise<void>;
+  error: string;
+  saving: boolean;
+}
+
+function UpdateWeightModal({ order, onClose, onSave, error, saving }: UpdateWeightModalProps) {
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [weightInput, setWeightInput] = useState(
+    String(order.weight > 0 ? order.weight : 1),
+  );
+
+  useEffect(() => {
+    requestAnimationFrame(() => setVisible(true));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const parsedWeight = parseFloat(weightInput.replace(",", "."));
+  const validWeight = !isNaN(parsedWeight) && parsedWeight > 0 ? parsedWeight : 0;
+  const unit = order.unit || "kg";
+  const liveTotal = Math.round(validWeight * (order.pricePerKg || 0));
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    await onSave(order.id, parsedWeight);
+  }
+
+  return (
+    <div
+      ref={overlayRef}
+      className={`om-overlay${visible ? " om-overlay--open" : ""}`}
+      onMouseDown={(e) => {
+        if (e.target === overlayRef.current) onClose();
+      }}
+    >
+      <div
+        className={`om-card${visible ? " om-card--open" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="uw-title"
+        style={{ maxWidth: "460px" }}
+      >
+        <div className="om-header">
+          <div className="om-header-icon">
+            <Scale size={22} strokeWidth={2} />
+          </div>
+          <div className="om-header-copy">
+            <h2 id="uw-title">Ubah Berat Cucian</h2>
+            <p>
+              {order.id} · {order.customer}
+            </p>
+          </div>
+          <button className="om-close" type="button" aria-label="Tutup" onClick={onClose}>
+            <X size={18} />
+          </button>
+        </div>
+
+        <form className="om-form" onSubmit={handleSubmit} noValidate>
+          <div
+            style={{
+              background: "#f8fafc",
+              border: "1px solid #e2e8f0",
+              borderRadius: "10px",
+              padding: "12px 14px",
+              marginBottom: "14px",
+              fontSize: "13px",
+              color: "#334155",
+            }}
+          >
+            <div style={{ fontWeight: 700, color: "#0f172a", marginBottom: "2px" }}>
+              {order.service}
+            </div>
+            <div>
+              Tarif: <strong>{formatRupiah(order.pricePerKg)}</strong> / {unit}
+              {order.weighing_method === "store" ? " · Timbang di Toko" : ""}
+            </div>
+          </div>
+
+          <div className="om-field">
+            <label htmlFor="uw-weight">Berat / Jumlah Aktual ({unit})</label>
+            <div className="om-input-wrap">
+              <span className="om-input-icon"><Scale size={16} /></span>
+              <input
+                id="uw-weight"
+                type="number"
+                min="0.1"
+                step="0.1"
+                autoFocus
+                required
+                value={weightInput}
+                onChange={(e) => setWeightInput(e.target.value)}
+                disabled={saving}
+              />
+              <span className="om-input-suffix">{unit}</span>
+            </div>
+          </div>
+
+          <div className="om-total">
+            <div className="om-total-label">
+              <span>Total Tagihan Baru</span>
+              <span className="om-total-formula">
+                {validWeight} {unit} × {formatRupiah(order.pricePerKg)}
+              </span>
+            </div>
+            <div className="om-total-value">{formatRupiah(liveTotal)}</div>
+          </div>
+
+          {error && (
+            <div className="om-error" role="alert">
+              <AlertCircle size={15} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="om-actions">
+            <button type="button" className="om-btn-cancel" onClick={onClose} disabled={saving}>
+              Batal
+            </button>
+            <button type="submit" className="om-btn-submit" disabled={saving}>
+              <CheckCircle2 size={18} />
+              {saving ? "Menyimpan..." : "Simpan Berat"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 /* ─── PAGE ─── */
 export default function KelolaPesanan() {
   const [orders, setOrders] = useState<LaundryOrder[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [weightModalOrder, setWeightModalOrder] = useState<LaundryOrder | null>(null);
+  const [weightError, setWeightError] = useState("");
+  const [weightSaving, setWeightSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Semua");
   const [page, setPage] = useState(1);
@@ -436,29 +576,44 @@ export default function KelolaPesanan() {
     }
   }
 
-  async function updateOrderWeight(order: LaundryOrder) {
-    const input = window.prompt(
-      `Masukkan berat/jumlah aktual untuk ${order.id} (${order.service}):`,
-      String(order.weight > 0 ? order.weight : 1),
-    );
-    if (input === null) return;
-    const parsed = parseFloat(input);
-    if (isNaN(parsed) || parsed <= 0) {
-      setStorageError("Berat cucian harus lebih dari 0.");
+  function openWeightModal(order: LaundryOrder) {
+    setWeightError("");
+    setWeightModalOrder(order);
+  }
+
+  async function saveOrderWeight(orderId: string, parsedWeight: number) {
+    if (isNaN(parsedWeight) || parsedWeight <= 0) {
+      setWeightError("Berat cucian harus lebih dari 0.");
       return;
     }
+    setWeightSaving(true);
+    setWeightError("");
     try {
-      const res = await api.put(`/orders/${encodeURIComponent(order.id)}`, {
-        weight: parsed,
+      const res = await api.put(`/orders/${encodeURIComponent(orderId)}`, {
+        weight: parsedWeight,
       });
       if (res?.data) {
         setOrders((current) =>
-          current.map((item) => (item.id === order.id ? res.data : item)),
+          current.map((item) => (item.id === orderId ? res.data : item)),
         );
       }
       setStorageError("");
+      setWeightModalOrder(null);
     } catch (err: any) {
-      setStorageError(err?.message || "Gagal memperbarui berat pesanan.");
+      setWeightError(err?.message || "Gagal memperbarui berat pesanan.");
+    } finally {
+      setWeightSaving(false);
+    }
+  }
+
+  async function deleteOrder(order: LaundryOrder) {
+    if (!window.confirm(`Hapus pesanan ${order.id} milik ${order.customer}?`)) return;
+    setStorageError("");
+    try {
+      await api.delete(`/orders/${encodeURIComponent(order.id)}`);
+      setOrders((current) => current.filter((item) => item.id !== order.id));
+    } catch (err: any) {
+      setStorageError(err?.message || "Gagal menghapus pesanan.");
     }
   }
 
@@ -529,7 +684,7 @@ export default function KelolaPesanan() {
                   {" · "}
                   <button
                     type="button"
-                    onClick={() => updateOrderWeight(order)}
+                    onClick={() => openWeightModal(order)}
                     style={{
                       background: "none",
                       border: "none",
@@ -541,6 +696,22 @@ export default function KelolaPesanan() {
                     }}
                   >
                     Ubah Berat
+                  </button>
+                  {" · "}
+                  <button
+                    type="button"
+                    onClick={() => deleteOrder(order)}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      color: "#dc2626",
+                      textDecoration: "underline",
+                      cursor: "pointer",
+                      padding: 0,
+                      fontSize: "inherit",
+                    }}
+                  >
+                    Hapus
                   </button>
                 </small>
               </td>
@@ -582,6 +753,16 @@ export default function KelolaPesanan() {
           onClose={() => setIsFormOpen(false)}
           onSubmit={addOrder}
           formError={formError}
+        />
+      )}
+
+      {weightModalOrder && (
+        <UpdateWeightModal
+          order={weightModalOrder}
+          onClose={() => setWeightModalOrder(null)}
+          onSave={saveOrderWeight}
+          error={weightError}
+          saving={weightSaving}
         />
       )}
     </>

@@ -35,15 +35,24 @@ function formatDate(date: Date | null) {
 
 interface PaymentCalendarProps {
   anchorRef: RefObject<HTMLDivElement | null>;
+  initialStart?: Date | null;
+  initialEnd?: Date | null;
+  onApply: (start: Date | null, end: Date | null) => void;
   onClose: () => void;
 }
 
-function PaymentCalendar({ anchorRef, onClose }: PaymentCalendarProps) {
+function PaymentCalendar({
+  anchorRef,
+  initialStart = null,
+  initialEnd = null,
+  onApply,
+  onClose,
+}: PaymentCalendarProps) {
   const today = new Date();
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
-  const [start, setStart] = useState<Date | null>(null);
-  const [end, setEnd] = useState<Date | null>(null);
+  const [start, setStart] = useState<Date | null>(initialStart);
+  const [end, setEnd] = useState<Date | null>(initialEnd);
   const [hover, setHover] = useState<Date | null>(null);
   const [visible, setVisible] = useState(false);
   const popupRef = useRef<HTMLDivElement>(null);
@@ -162,8 +171,25 @@ function PaymentCalendar({ anchorRef, onClose }: PaymentCalendarProps) {
             </span>
           </div>
           <div className="cal-footer-actions">
-            <button type="button" className="cal-btn-cancel" onClick={onClose}>Batal</button>
-            <button type="button" className="cal-btn-apply" disabled={!start} onClick={onClose}>
+            <button
+              type="button"
+              className="cal-btn-cancel"
+              onClick={() => {
+                onApply(null, null);
+                onClose();
+              }}
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              className="cal-btn-apply"
+              disabled={!start}
+              onClick={() => {
+                onApply(start, end || start);
+                onClose();
+              }}
+            >
               Terapkan
             </button>
           </div>
@@ -218,13 +244,30 @@ export default function Pembayaran() {
   });
   const [search, setSearch] = useState("");
   const [selectedPill, setSelectedPill] = useState("Semua");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [dateRange, setDateRange] = useState<{ start: Date | null; end: Date | null }>({
+    start: null,
+    end: null,
+  });
+  const [actionError, setActionError] = useState("");
   const [page, setPage] = useState(1);
   const perPage = 5;
 
-  async function loadPayments() {
+  async function loadPayments(range = dateRange) {
     try {
+      const params: Record<string, any> = { limit: 100 };
+      if (range.start) {
+        const s = new Date(range.start);
+        s.setHours(0, 0, 0, 0);
+        params.startDate = s.toISOString();
+      }
+      if (range.end) {
+        const e = new Date(range.end);
+        e.setHours(23, 59, 59, 999);
+        params.endDate = e.toISOString();
+      }
       const [listRes, statsRes] = await Promise.all([
-        api.get("/payments", { params: { limit: 100 } }),
+        api.get("/payments", { params }),
         api.get("/payments/stats"),
       ]);
       if (Array.isArray(listRes?.data?.payments)) {
@@ -233,8 +276,8 @@ export default function Pembayaran() {
       if (statsRes?.data) {
         setStats(statsRes.data);
       }
-    } catch (err) {
-      console.warn("Gagal memuat pembayaran:", err);
+    } catch (err: any) {
+      setActionError(err?.message || "Gagal memuat data pembayaran.");
     }
   }
 
@@ -243,14 +286,39 @@ export default function Pembayaran() {
   }, []);
 
   async function handleStatusChange(paymentId: string, newStatus: string) {
+    setActionError("");
     try {
       await api.patch(`/payments/${encodeURIComponent(paymentId)}/status`, {
         status: newStatus,
       });
       await loadPayments();
-    } catch (err) {
-      console.error("Gagal memperbarui status pembayaran:", err);
+    } catch (err: any) {
+      setActionError(err?.message || "Gagal memperbarui status pembayaran.");
     }
+  }
+
+  async function handleDeleteSelected() {
+    setActionError("");
+    if (selectedIds.length === 0) {
+      setActionError("Centang minimal satu data transaksi pada tabel untuk dihapus.");
+      return;
+    }
+    if (!window.confirm(`Hapus ${selectedIds.length} data pembayaran terpilih?`)) return;
+    try {
+      for (const id of selectedIds) {
+        await api.delete(`/payments/${encodeURIComponent(id)}`);
+      }
+      setSelectedIds([]);
+      await loadPayments();
+    } catch (err: any) {
+      setActionError(err?.message || "Gagal menghapus data pembayaran.");
+    }
+  }
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
   }
 
   const filteredPayments = payments.filter((payment) => {
@@ -316,10 +384,10 @@ export default function Pembayaran() {
             <button
               className="danger-button"
               type="button"
-              onClick={() => alert("Pilih data transaksi yang ingin dihapus.")}
+              onClick={handleDeleteSelected}
             >
               <Trash2 size={19} />
-              Delete
+              Delete{selectedIds.length > 0 ? ` (${selectedIds.length})` : ""}
             </button>
 
             <div className="payment-calendar-anchor" ref={calendarAnchorRef}>
@@ -331,11 +399,21 @@ export default function Pembayaran() {
                 aria-haspopup="dialog"
               >
                 <CalendarDays size={20} />
-                Filter Tanggal
+                {dateRange.start
+                  ? `${formatDate(dateRange.start)} - ${formatDate(dateRange.end || dateRange.start)}`
+                  : "Filter Tanggal"}
               </button>
               {calendarOpen && (
                 <PaymentCalendar
                   anchorRef={calendarAnchorRef}
+                  initialStart={dateRange.start}
+                  initialEnd={dateRange.end}
+                  onApply={(start, end) => {
+                    const nextRange = { start, end };
+                    setDateRange(nextRange);
+                    setPage(1);
+                    loadPayments(nextRange);
+                  }}
                   onClose={() => setCalendarOpen(false)}
                 />
               )}
@@ -343,8 +421,15 @@ export default function Pembayaran() {
           </div>
         </div>
 
+        {actionError && (
+          <p className="order-error" role="alert" style={{ marginBottom: "12px" }}>
+            {actionError}
+          </p>
+        )}
+
         <EmptyTable
           headers={[
+            "PILIH",
             "NO. ORDER",
             "PELANGGAN",
             "TOTAL",
@@ -356,6 +441,14 @@ export default function Pembayaran() {
           {visiblePayments.length > 0 ? (
             visiblePayments.map((p) => (
               <tr key={p.id}>
+                <td>
+                  <input
+                    type="checkbox"
+                    aria-label={`Pilih pembayaran ${p.id}`}
+                    checked={selectedIds.includes(p.id)}
+                    onChange={() => toggleSelect(p.id)}
+                  />
+                </td>
                 <td>
                   <strong>{p.orderId}</strong>
                   <small>{p.paidAt ? new Date(p.paidAt).toLocaleString("id-ID") : "Menunggu konfirmasi"}</small>
@@ -387,7 +480,7 @@ export default function Pembayaran() {
             ))
           ) : (
             <tr>
-              <td colSpan={5} style={{ textAlign: "center", padding: "24px", color: "#64748b" }}>
+              <td colSpan={6} style={{ textAlign: "center", padding: "24px", color: "#64748b" }}>
                 Tidak ada data pembayaran yang sesuai kriteria pencarian.
               </td>
             </tr>

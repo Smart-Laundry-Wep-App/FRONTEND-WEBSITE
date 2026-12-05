@@ -3,8 +3,8 @@
 import { useState, useEffect } from "react";
 import Header from "@/components/Header";
 import { ProfileIcon, InputField } from "@/components/UI";
-import { Mail, UserRound, Phone, MapPin, Shield, Check } from "lucide-react";
-import api, { getAuthUser, setAuthSession, getAuthToken } from "@/lib/api";
+import { Mail, UserRound, Phone, MapPin, Shield, Check, Lock } from "lucide-react";
+import api, { getAuthUser, setAuthUser } from "@/lib/api";
 
 export default function ProfilAdmin() {
   const [name, setName] = useState("");
@@ -15,6 +15,11 @@ export default function ProfilAdmin() {
   const [lastUpdated, setLastUpdated] = useState("-");
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordSaved, setPasswordSaved] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
 
   useEffect(() => {
     let mounted = true;
@@ -55,13 +60,39 @@ export default function ProfilAdmin() {
     try {
       const res = await api.put("/profile", { name, email, phone, branch });
       if (res?.data) {
-        const token = getAuthToken();
-        if (token) setAuthSession(token, res.data);
+        setAuthUser(res.data);
       }
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
     } catch (err: any) {
       setError(err?.message || "Gagal menyimpan profil admin.");
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError("");
+    if (!currentPassword || !newPassword) {
+      setPasswordError("Kata sandi saat ini dan kata sandi baru wajib diisi.");
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPasswordError("Kata sandi baru minimal 6 karakter.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("Konfirmasi kata sandi baru tidak cocok.");
+      return;
+    }
+    try {
+      await api.put("/profile/change-password", { currentPassword, newPassword });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordSaved(true);
+      setTimeout(() => setPasswordSaved(false), 2500);
+    } catch (err: any) {
+      setPasswordError(err?.message || "Gagal mengubah kata sandi.");
     }
   };
 
@@ -153,6 +184,57 @@ export default function ProfilAdmin() {
                   </>
                 ) : (
                   <>Simpan Perubahan</>
+                )}
+              </button>
+            </div>
+          </form>
+
+          <form className="profile-form card" onSubmit={handleChangePassword} style={{ marginTop: "20px" }}>
+            <div className="profile-card-heading">
+              <h3>Keamanan Akun &amp; Kata Sandi</h3>
+              <p>Perbarui kata sandi administrator secara berkala</p>
+            </div>
+
+            {passwordError && (
+              <p style={{ color: "#b91c1c", fontSize: "13px", marginBottom: "12px" }}>{passwordError}</p>
+            )}
+
+            <InputField
+              label="Kata Sandi Saat Ini"
+              icon={Lock}
+              type="password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder="Masukkan kata sandi saat ini"
+            />
+
+            <div className="two-fields">
+              <InputField
+                label="Kata Sandi Baru"
+                icon={Lock}
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Minimal 6 karakter"
+              />
+              <InputField
+                label="Konfirmasi Kata Sandi Baru"
+                icon={Lock}
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Ulangi kata sandi baru"
+              />
+            </div>
+
+            <div className="profile-actions-row">
+              <button type="submit" className="save-button">
+                {passwordSaved ? (
+                  <>
+                    <Check size={18} /> &nbsp; Kata Sandi Diperbarui!
+                  </>
+                ) : (
+                  <>Ubah Kata Sandi</>
                 )}
               </button>
             </div>

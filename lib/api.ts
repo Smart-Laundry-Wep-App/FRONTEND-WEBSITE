@@ -1,15 +1,14 @@
 /**
  * SCA Smart Laundry - API Client Utility
- * Terkonfigurasi dengan Base URL dari NEXT_PUBLIC_API_URL
+ * Menggunakan proxy same-origin `/api` dan autentikasi cookie HttpOnly (`sca_session`)
+ * sehingga JWT tidak pernah disimpan di localStorage (aman terhadap XSS).
  */
 
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+export const API_BASE_URL = "/api";
 
-const TOKEN_KEY = "sca_auth_token";
+const LEGACY_TOKEN_KEY = "sca_auth_token";
 const USER_KEY = "sca_auth_user";
 
-// Types
 export interface ApiResponse<T = any> {
   success: boolean;
   message: string;
@@ -23,13 +22,14 @@ export interface UserProfile {
   username: string;
   email: string;
   role: string;
+  normalizedRole?: string;
   phone?: string;
   branch?: string;
   avatar?: string;
 }
 
 export interface LoginResponseData {
-  token: string;
+  token?: string;
   user: UserProfile;
 }
 
@@ -37,10 +37,9 @@ export interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined>;
 }
 
-// Token & Session Storage Helpers (Client-side safe)
 export const getAuthToken = (): string | null => {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem(TOKEN_KEY);
+  // Token dikelola melalui HttpOnly cookie oleh backend, tidak diekspos ke JS.
+  return null;
 };
 
 export const getAuthUser = (): UserProfile | null => {
@@ -54,24 +53,28 @@ export const getAuthUser = (): UserProfile | null => {
   }
 };
 
-export const setAuthSession = (token: string, user: UserProfile): void => {
+export const setAuthUser = (user: UserProfile): void => {
   if (typeof window === "undefined") return;
-  localStorage.setItem(TOKEN_KEY, token);
+  localStorage.removeItem(LEGACY_TOKEN_KEY);
   localStorage.setItem(USER_KEY, JSON.stringify(user));
+};
+
+export const setAuthSession = (_token: string | null, user: UserProfile): void => {
+  setAuthUser(user);
 };
 
 export const clearAuthSession = (): void => {
   if (typeof window === "undefined") return;
-  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(LEGACY_TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
 };
 
 export const isAuthenticated = (): boolean => {
-  return Boolean(getAuthToken());
+  return Boolean(getAuthUser());
 };
 
 /**
- * Core HTTP Request Wrapper using native fetch
+ * Core HTTP Request Wrapper using native fetch with credentials: "include"
  */
 export async function apiRequest<T = any>(
   endpoint: string,
@@ -79,7 +82,6 @@ export async function apiRequest<T = any>(
 ): Promise<ApiResponse<T>> {
   const { params, headers, ...restOptions } = options;
 
-  // Build full URL
   const normalizedEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
   let url = `${API_BASE_URL}${normalizedEndpoint}`;
 
@@ -96,27 +98,24 @@ export async function apiRequest<T = any>(
     }
   }
 
-  // Build headers
-  const token = getAuthToken();
   const requestHeaders: Record<string, string> = {
     Accept: "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    "X-Requested-With": "XMLHttpRequest",
   };
 
-  // If body is not FormData, default to application/json
   if (restOptions.body && !(restOptions.body instanceof FormData)) {
     requestHeaders["Content-Type"] = "application/json";
   }
 
-  // Merge headers
   const mergedHeaders = {
     ...requestHeaders,
-    ...(headers as Record<string, string> || {}),
+    ...((headers as Record<string, string>) || {}),
   };
 
   try {
     const response = await fetch(url, {
       ...restOptions,
+      credentials: "include",
       headers: mergedHeaders,
     });
 
@@ -131,6 +130,15 @@ export async function apiRequest<T = any>(
     }
 
     if (!response.ok) {
+      if (
+        response.status === 401 &&
+        typeof window !== "undefined" &&
+        !normalizedEndpoint.startsWith("/auth/login") &&
+        window.location.pathname !== "/login"
+      ) {
+        clearAuthSession();
+        window.location.assign("/login");
+      }
       const errorMessage =
         result?.message || `HTTP Error ${response.status}: ${response.statusText}`;
       const error: any = new Error(errorMessage);
@@ -141,17 +149,15 @@ export async function apiRequest<T = any>(
 
     return result as ApiResponse<T>;
   } catch (err: any) {
-    // If it's network/CORS error
     if (err.name === "TypeError" && err.message.includes("fetch")) {
       throw new Error(
-        "Gagal terhubung ke server backend. Pastikan server backend sedang berjalan di http://localhost:5000"
+        "Gagal terhubung ke server backend. Pastikan server backend sedang berjalan."
       );
     }
     throw err;
   }
 }
 
-// REST methods helpers
 export const api = {
   get: <T = any>(endpoint: string, options?: RequestOptions) =>
     apiRequest<T>(endpoint, { ...options, method: "GET" }),
@@ -181,7 +187,6 @@ export const api = {
     apiRequest<T>(endpoint, { ...options, method: "DELETE" }),
 };
 
-// Specialized Auth Service
 export const authApi = {
   login: async (credentials: {
     identifier?: string;
@@ -190,26 +195,27 @@ export const authApi = {
     password: string;
   }) => {
     const response = await api.post<LoginResponseData>("/auth/login", credentials);
-    if (response.data?.token && response.data?.user) {
-      setAuthSession(response.data.token, response.data.user);
+    if (response.data?.user) {
+      setAuthUser(response.data.user);
     }
     return response;
   },
 
   getMe: async () => {
-    return api.get<UserProfile>("/auth/me");
+    const response = await api.get<UserProfile>("/auth/me");
+    if (response.data) {
+      setAuthUser(response.data);
+    }
+    return response;
   },
 
   logout: async () => {
     try {
-      await api.post("/auth/logout");
-    } finally {
-      clearAuthSession();
+      await api.post("/auth/logout", {});
+    } catch {
+      // Tetap bersihkan state lokal meskipun koneksi gagal
     }
-  },
-
-  checkHealth: async () => {
-    return api.get("/health");
+    clearAuthSession();
   },
 };
 

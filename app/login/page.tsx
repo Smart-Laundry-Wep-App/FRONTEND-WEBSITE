@@ -9,8 +9,8 @@ import { authApi, clearAuthSession } from "@/lib/api";
 
 export default function Login() {
   const [show, setShow] = useState(false);
-  const [email, setEmail] = useState("admin@scalaundry.id");
-  const [password, setPassword] = useState("admin123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
