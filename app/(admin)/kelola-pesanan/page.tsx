@@ -11,10 +11,17 @@ import {
   Pagination,
 } from "@/components/UI";
 import api from "@/lib/api";
-import { DUMMY_ORDERS } from "@/lib/dummyData";
 
-const STORAGE_KEY = "sca-smart-laundry-orders";
-const STATUSES = ["Sedang Cuci", "Pengantaran", "Siap Diambil", "Antaran"];
+const STATUSES = [
+  "Pending",
+  "Diterima",
+  "Dicuci",
+  "Disetrika",
+  "Siap Diambil",
+  "Diantar",
+  "Selesai",
+  "Dibatalkan",
+];
 const ITEMS_PER_PAGE = 5;
 
 interface LaundryOrder {
@@ -23,24 +30,13 @@ interface LaundryOrder {
   phone: string;
   service: string;
   weight: number;
+  unit?: string;
   pricePerKg: number;
+  totalAmount?: number;
   status: string;
+  paymentStatus?: string;
+  weighing_method?: string;
   createdAt: string;
-}
-
-function isLaundryOrder(value: unknown): value is LaundryOrder {
-  if (!value || typeof value !== "object") return false;
-  const order = value as Partial<LaundryOrder>;
-  return (
-    typeof order.id === "string" &&
-    typeof order.customer === "string" &&
-    typeof order.phone === "string" &&
-    typeof order.service === "string" &&
-    typeof order.weight === "number" &&
-    typeof order.pricePerKg === "number" &&
-    typeof order.status === "string" &&
-    typeof order.createdAt === "string"
-  );
 }
 
 function formatRupiah(amount: number) {
@@ -184,17 +180,6 @@ function AddOrderModal({ onClose, onSubmit, formError }: AddOrderModalProps) {
                   required
                   maxLength={80}
                   placeholder="Contoh: Cuci Kering Setrika"
-                  onKeyDown={(e) => {
-                    // Tolak input angka
-                    if (/^[0-9]$/.test(e.key)) {
-                      e.preventDefault();
-                    }
-                  }}
-                  onInput={(e) => {
-                    // Tolak/bersihkan angka jika di-paste
-                    const target = e.currentTarget;
-                    target.value = target.value.replace(/[0-9]/g, "");
-                  }}
                 />
               </div>
             </div>
@@ -202,7 +187,7 @@ function AddOrderModal({ onClose, onSubmit, formError }: AddOrderModalProps) {
               <label htmlFor="om-status">Status Pesanan</label>
               <div className="om-input-wrap om-select-wrap">
                 <span className="om-input-icon"><CheckCircle2 size={16} /></span>
-                <select id="om-status" name="status" defaultValue="Sedang Cuci">
+                <select id="om-status" name="status" defaultValue="Diterima">
                   {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
                 <span className="om-select-arrow"><ChevronDown size={14} /></span>
@@ -299,45 +284,22 @@ export default function KelolaPesanan() {
     let isMounted = true;
     async function loadInitialOrders() {
       try {
-        const response = await api.get("/orders");
-        if (response?.data?.orders && Array.isArray(response.data.orders) && response.data.orders.length > 0) {
+        const response = await api.get("/orders", { params: { limit: 100 } });
+        if (response?.data?.orders && Array.isArray(response.data.orders)) {
           if (isMounted) {
             setOrders(response.data.orders);
             setIsLoaded(true);
             return;
           }
         }
-      } catch {
-        // Fallback to localStorage jika backend offline
-      }
-
-      try {
-        const savedOrders = window.localStorage.getItem(STORAGE_KEY);
-        if (savedOrders && isMounted) {
-          const parsed: unknown = JSON.parse(savedOrders);
-          if (Array.isArray(parsed) && parsed.every(isLaundryOrder) && parsed.length > 0) {
-            setOrders(parsed);
-            return;
-          }
+      } catch (err: any) {
+        console.warn("Gagal memuat pesanan dari backend:", err?.message);
+        if (isMounted) {
+          setStorageError(err?.message || "Gagal terhubung ke backend.");
         }
-      } catch (error) {
-        console.error("Gagal membaca data pesanan:", error);
-        if (isMounted) setStorageError("Data pesanan tidak dapat dibaca dari browser.");
       }
 
-      // Fallback: gunakan data dummy jika backend & localStorage kosong
       if (isMounted) {
-        const dummyOrders = DUMMY_ORDERS.map((o) => ({
-          id: o.id,
-          customer: o.customer,
-          phone: o.phone,
-          service: o.service,
-          weight: o.weight,
-          pricePerKg: o.pricePerKg,
-          status: (o.status === "Pengeringan" || o.status === "Selesai" ? "Sedang Cuci" : o.status) as string,
-          createdAt: o.createdAt,
-        }));
-        setOrders(dummyOrders as any);
         setIsLoaded(true);
       }
     }
@@ -347,16 +309,6 @@ export default function KelolaPesanan() {
       isMounted = false;
     };
   }, []);
-
-  useEffect(() => {
-    if (!isLoaded) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
-    } catch (error) {
-      console.error("Gagal menyimpan data pesanan:", error);
-      setStorageError("Pesanan gagal disimpan. Periksa ruang penyimpanan browser Anda.");
-    }
-  }, [isLoaded, orders]);
 
   const filteredOrders = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -425,12 +377,6 @@ export default function KelolaPesanan() {
       return;
     }
 
-    // 4. Validasi Jenis Layanan: tidak boleh angka
-    if (/[0-9]/.test(service)) {
-      setFormError("Jenis layanan tidak boleh mengandung angka.");
-      return;
-    }
-
     if (!Number.isFinite(pricePerKg) || pricePerKg <= 0) {
       setFormError("Tarif per kg harus lebih besar dari 0.");
       return;
@@ -447,7 +393,7 @@ export default function KelolaPesanan() {
       createdAt: new Date().toISOString(),
     };
 
-    // Kirim ke backend validator API
+    // Kirim ke backend API
     try {
       const response = await api.post("/orders", {
         customer,
@@ -457,19 +403,13 @@ export default function KelolaPesanan() {
         pricePerKg,
         status,
       });
-      if (response?.data?.id) {
-        newOrder.id = response.data.id;
-      }
+      const createdOrder: LaundryOrder = response?.data?.id ? response.data : newOrder;
+      setOrders((current) => [createdOrder, ...current]);
     } catch (apiErr: any) {
-      // Jika server backend merespon penolakan validasi (400 Bad Request)
-      if (apiErr?.status === 400 || apiErr?.data?.success === false) {
-        setFormError(apiErr?.data?.message || apiErr.message || "Validasi data gagal.");
-        return;
-      }
-      console.warn("Backend API sync notice:", apiErr?.message);
+      setFormError(apiErr?.data?.message || apiErr?.message || "Validasi data gagal.");
+      return;
     }
 
-    setOrders((current) => [newOrder, ...current]);
     setSearch("");
     setStatusFilter("Semua");
     setPage(1);
@@ -477,10 +417,49 @@ export default function KelolaPesanan() {
     form.reset();
   }
 
-  function updateStatus(id: string, status: string) {
+  async function updateStatus(id: string, status: string) {
+    const previous = orders;
     setOrders((current) =>
       current.map((order) => (order.id === id ? { ...order, status } : order)),
     );
+    try {
+      const res = await api.patch(`/orders/${encodeURIComponent(id)}/status`, { status });
+      if (res?.data) {
+        setOrders((current) =>
+          current.map((order) => (order.id === id ? res.data : order)),
+        );
+      }
+      setStorageError("");
+    } catch (err: any) {
+      setOrders(previous);
+      setStorageError(err?.message || "Gagal memperbarui status pesanan.");
+    }
+  }
+
+  async function updateOrderWeight(order: LaundryOrder) {
+    const input = window.prompt(
+      `Masukkan berat/jumlah aktual untuk ${order.id} (${order.service}):`,
+      String(order.weight > 0 ? order.weight : 1),
+    );
+    if (input === null) return;
+    const parsed = parseFloat(input);
+    if (isNaN(parsed) || parsed <= 0) {
+      setStorageError("Berat cucian harus lebih dari 0.");
+      return;
+    }
+    try {
+      const res = await api.put(`/orders/${encodeURIComponent(order.id)}`, {
+        weight: parsed,
+      });
+      if (res?.data) {
+        setOrders((current) =>
+          current.map((item) => (item.id === order.id ? res.data : item)),
+        );
+      }
+      setStorageError("");
+    } catch (err: any) {
+      setStorageError(err?.message || "Gagal memperbarui berat pesanan.");
+    }
   }
 
   return (
@@ -538,7 +517,32 @@ export default function KelolaPesanan() {
               </td>
               <td>
                 <strong>{order.service}</strong>
-                <small>{order.weight} kg · {formatRupiah(order.weight * order.pricePerKg)}</small>
+                <small>
+                  {order.weighing_method === "store" && order.weight <= 0 ? (
+                    <>Timbang di Toko · Menunggu Berat</>
+                  ) : (
+                    <>
+                      {order.weight} {order.unit || "kg"} ·{" "}
+                      {formatRupiah(order.totalAmount ?? order.weight * order.pricePerKg)}
+                    </>
+                  )}
+                  {" · "}
+                  <button
+                    type="button"
+                    onClick={() => updateOrderWeight(order)}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      color: "#1b22a7",
+                      textDecoration: "underline",
+                      cursor: "pointer",
+                      padding: 0,
+                      fontSize: "inherit",
+                    }}
+                  >
+                    Ubah Berat
+                  </button>
+                </small>
               </td>
               <td>
                 <select

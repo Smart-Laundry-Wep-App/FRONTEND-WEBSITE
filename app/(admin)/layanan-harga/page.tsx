@@ -1,44 +1,75 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Header from "@/components/Header";
 import {
   StatCard,
   SearchBox,
   SecondaryButton,
-  PrimaryButton,
   Pills,
   EmptyTable,
   Pagination,
 } from "@/components/UI";
 import { FileDown, ReceiptText } from "lucide-react";
-import { DUMMY_SERVICES, type DummyService } from "@/lib/dummyData";
+import api from "@/lib/api";
 
 const SERVICE_PILLS = [
   "Semua Layanan",
-  "Cuci Kiloan",
-  "Cuci Satuan",
+  "Kiloan",
+  "Satuan",
   "Express",
   "Khusus",
 ];
 
+interface ServiceRow {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  unit: string;
+  estimatedHours: number;
+  isActive: boolean;
+}
+
 export default function LayananHarga() {
+  const [services, setServices] = useState<ServiceRow[]>([]);
+  const [stats, setStats] = useState<any>(null);
   const [search, setSearch] = useState("");
   const [selectedPill, setSelectedPill] = useState("Semua Layanan");
   const [page, setPage] = useState(1);
   const perPage = 5;
 
-  const filteredServices = DUMMY_SERVICES.filter((service) => {
+  useEffect(() => {
+    let mounted = true;
+    async function loadServices() {
+      try {
+        const [listRes, statsRes] = await Promise.all([
+          api.get("/services"),
+          api.get("/services/stats"),
+        ]);
+        if (mounted && Array.isArray(listRes?.data)) setServices(listRes.data);
+        if (mounted && statsRes?.data) setStats(statsRes.data);
+      } catch (err) {
+        console.warn("Gagal memuat layanan:", err);
+      }
+    }
+    loadServices();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const filteredServices = services.filter((service) => {
     const q = search.trim().toLowerCase();
     const matchesSearch =
       !q ||
       service.name.toLowerCase().includes(q) ||
       service.category.toLowerCase().includes(q) ||
-      service.price.toLowerCase().includes(q);
+      String(service.price).includes(q);
 
     if (!matchesSearch) return false;
     if (selectedPill === "Semua Layanan") return true;
-    return service.category === selectedPill;
+    return service.category.toLowerCase() === selectedPill.toLowerCase();
   });
 
   const visibleServices = filteredServices.slice((page - 1) * perPage, page * perPage);
@@ -55,26 +86,26 @@ export default function LayananHarga() {
         <div className="service-stat-grid">
           <StatCard
             label={<>TOTAL LAYANAN<br />AKTIF</>}
-            value="16 Layanan"
-            note="+2 bulan ini"
+            value={`${services.filter((s) => s.isActive).length} Layanan`}
+            note="Sinkron dengan Mobile App"
             icon="hand"
           />
           <StatCard
             label={<>KATEGORI<br />LAYANAN</>}
-            value="4 Kategori"
-            note="Kiloan, Satuan, Express, Khusus"
+            value={stats?.categoriesCount?.value ?? "4 Kategori"}
+            note={stats?.categoriesCount?.note ?? "Kiloan, Satuan, Express, Khusus"}
             icon="wash"
           />
           <StatCard
             label={<>RATA-RATA TARIF<br />KILOAN</>}
-            value="Rp 9.500/kg"
-            note="Standar Harga SCA Smart Laundry"
+            value={stats?.avgKiloanPrice?.value ?? "Rp 9.500/kg"}
+            note={stats?.avgKiloanPrice?.note ?? "Standar Harga SCA Smart Laundry"}
             icon="dollar"
           />
           <StatCard
             label={<>LAYANAN<br />TERLARIS</>}
-            value={<>Cuci Kering<br />Setrika</>}
-            note="68% Total Order Masuk"
+            value={stats?.bestSellerService?.value ?? "Cuci Kering Setrika"}
+            note={stats?.bestSellerService?.note ?? "68% Total Order Masuk"}
             icon="shirt"
           />
         </div>
@@ -136,16 +167,16 @@ export default function LayananHarga() {
                   </span>
                 </td>
                 <td>
-                  <strong>{service.estimatedTime}</strong>
+                  <strong>{service.estimatedHours} Jam</strong>
                 </td>
                 <td>
                   <strong style={{ color: "#1d4ed8", fontSize: "14px" }}>
-                    {service.price}
+                    Rp {Number(service.price || 0).toLocaleString("id-ID")}/{service.unit}
                   </strong>
                 </td>
                 <td>
-                  <span className={`status ${service.status.toLowerCase().replaceAll(" ", "-")}`}>
-                    {service.status}
+                  <span className={`status ${service.isActive ? "aktif" : "non-aktif"}`}>
+                    {service.isActive ? "Aktif" : "Non Aktif"}
                   </span>
                 </td>
               </tr>

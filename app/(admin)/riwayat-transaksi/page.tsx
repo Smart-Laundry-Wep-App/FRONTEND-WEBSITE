@@ -3,8 +3,8 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import Header from "@/components/Header";
 import { StatCard, SearchBox, SecondaryButton, Pills, EmptyTable, Pagination } from "@/components/UI";
 import { CalendarDays, Download, ChevronLeft, ChevronRight, X } from "lucide-react";
+import api from "@/lib/api";
 
-/* ─── helpers ─── */
 const MONTHS = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
 const DAYS   = ["Min","Sen","Sel","Rab","Kam","Jum","Sab"];
 
@@ -24,13 +24,13 @@ function fmt(d: Date | null) {
   return `${String(d.getDate()).padStart(2,"0")} ${MONTHS[d.getMonth()].slice(0,3)} ${d.getFullYear()}`;
 }
 
-/* ─── CalendarPopup ─── */
 interface CalendarPopupProps {
   anchorRef: React.RefObject<HTMLDivElement | null>;
   onClose: () => void;
+  onApplyRange: (start: Date | null, end: Date | null) => void;
 }
 
-function CalendarPopup({ anchorRef, onClose }: CalendarPopupProps) {
+function CalendarPopup({ anchorRef, onClose, onApplyRange }: CalendarPopupProps) {
   const today = new Date();
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
@@ -44,7 +44,6 @@ function CalendarPopup({ anchorRef, onClose }: CalendarPopupProps) {
     requestAnimationFrame(() => setVisible(true));
   }, []);
 
-  /* Click outside → close */
   useEffect(() => {
     function handleOutsideClick(event: MouseEvent) {
       if (!anchorRef.current?.contains(event.target as Node)) onClose();
@@ -60,7 +59,6 @@ function CalendarPopup({ anchorRef, onClose }: CalendarPopupProps) {
     };
   }, [anchorRef, onClose]);
 
-  /* Build calendar grid */
   const firstDay = new Date(viewYear, viewMonth, 1).getDay();
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   const cells: (Date | null)[] = [
@@ -156,8 +154,25 @@ function CalendarPopup({ anchorRef, onClose }: CalendarPopupProps) {
             </span>
           </div>
           <div className="cal-footer-actions">
-            <button type="button" className="cal-btn-cancel" onClick={onClose}>Batal</button>
-            <button type="button" className="cal-btn-apply" disabled={!start} onClick={onClose}>
+            <button
+              type="button"
+              className="cal-btn-cancel"
+              onClick={() => {
+                onApplyRange(null, null);
+                onClose();
+              }}
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              className="cal-btn-apply"
+              disabled={!start}
+              onClick={() => {
+                onApplyRange(start, end);
+                onClose();
+              }}
+            >
               Terapkan
             </button>
           </div>
@@ -170,7 +185,27 @@ function CalendarPopup({ anchorRef, onClose }: CalendarPopupProps) {
   );
 }
 
-import { DUMMY_TRANSACTIONS, type DummyTransaction } from "@/lib/dummyData";
+interface TransactionRow {
+  id: string;
+  orderId: string;
+  customer: string;
+  phone: string;
+  service: string;
+  weight: number;
+  amount: number;
+  status: string;
+  paymentStatus: string;
+  paymentMethod: string;
+  date: string;
+}
+
+interface ChartPoint {
+  day: string;
+  x: number;
+  y: number;
+  value: number;
+  orders: number;
+}
 
 function formatRupiah(amount: number) {
   return new Intl.NumberFormat("id-ID", {
@@ -180,46 +215,100 @@ function formatRupiah(amount: number) {
   }).format(amount);
 }
 
-const TX_PILLS = ["Semua", "Menunggu Pembayaran", "Lunas", "Dibatalkan"];
+const TX_PILLS = ["Semua", "Belum Bayar", "Menunggu Konfirmasi", "Lunas", "Gagal"];
 
-/* ─── PAGE ─── */
 export default function RiwayatTransaksi() {
   const [calOpen, setCalOpen] = useState(false);
   const calendarAnchorRef = useRef<HTMLDivElement>(null);
   const closeCalendar = useCallback(() => setCalOpen(false), []);
+  const [transactions, setTransactions] = useState<TransactionRow[]>([]);
+  const [chartPoints, setChartPoints] = useState<ChartPoint[]>([]);
+  const [svgPath, setSvgPath] = useState("M70 145 L190 145 L310 145 L430 145 L550 145 L670 145 L770 145");
+  const [dateRange, setDateRange] = useState<{ start: Date | null; end: Date | null }>({ start: null, end: null });
   const [search, setSearch] = useState("");
   const [selectedPill, setSelectedPill] = useState("Semua");
   const [page, setPage] = useState(1);
   const perPage = 5;
 
-  const filteredTransactions = DUMMY_TRANSACTIONS.filter((tx) => {
+  useEffect(() => {
+    let mounted = true;
+    async function loadTransactions() {
+      try {
+        const [txRes, chartRes] = await Promise.all([
+          api.get("/transactions", { params: { limit: 200 } }),
+          api.get("/transactions/chart"),
+        ]);
+        if (mounted && Array.isArray(txRes?.data?.transactions)) {
+          setTransactions(txRes.data.transactions);
+        }
+        if (mounted && chartRes?.data) {
+          if (Array.isArray(chartRes.data.points)) {
+            setChartPoints(chartRes.data.points);
+          }
+          if (typeof chartRes.data.svgPath === "string") {
+            setSvgPath(chartRes.data.svgPath);
+          }
+        }
+      } catch (err) {
+        console.warn("Gagal memuat riwayat transaksi:", err);
+      }
+    }
+    loadTransactions();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const filteredTransactions = transactions.filter((tx) => {
     const q = search.trim().toLowerCase();
     const matchesSearch =
       !q ||
       tx.id.toLowerCase().includes(q) ||
       tx.orderId.toLowerCase().includes(q) ||
       tx.customer.toLowerCase().includes(q) ||
-      tx.phone.includes(q) ||
-      tx.paymentMethod.toLowerCase().includes(q);
+      String(tx.phone || "").includes(q) ||
+      String(tx.paymentMethod || "").toLowerCase().includes(q);
 
     if (!matchesSearch) return false;
-    if (selectedPill === "Semua") return true;
-    return tx.status.toLowerCase() === selectedPill.toLowerCase();
+    if (selectedPill !== "Semua" && tx.paymentStatus.toLowerCase() !== selectedPill.toLowerCase()) {
+      return false;
+    }
+
+    if (dateRange.start) {
+      const txTime = new Date(tx.date).getTime();
+      const startTime = new Date(dateRange.start).setHours(0, 0, 0, 0);
+      const endTime = dateRange.end
+        ? new Date(dateRange.end).setHours(23, 59, 59, 999)
+        : new Date(dateRange.start).setHours(23, 59, 59, 999);
+      if (txTime < startTime || txTime > endTime) return false;
+    }
+
+    return true;
   });
 
+  const totalRevenue = transactions
+    .filter((t) => t.paymentStatus === "Lunas")
+    .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+  const highestAmount = transactions.reduce(
+    (max, t) => Math.max(max, Number(t.amount) || 0),
+    0,
+  );
+
   const visibleTransactions = filteredTransactions.slice((page - 1) * perPage, page * perPage);
+  const firstX = chartPoints[0]?.x ?? 70;
+  const lastX = chartPoints[chartPoints.length - 1]?.x ?? 770;
 
   function handleDownload() {
     const headers = ["Tanggal", "No Transaksi", "No Order", "Pelanggan", "Telepon", "Metode", "Total", "Status"];
     const rows = filteredTransactions.map((t) => [
-      t.date,
+      new Date(t.date).toLocaleDateString("id-ID"),
       t.id,
       t.orderId,
       t.customer,
-      t.phone,
+      t.phone || "-",
       t.paymentMethod,
-      t.total,
-      t.status,
+      t.amount,
+      t.paymentStatus,
     ]);
     const csvContent =
       "data:text/csv;charset=utf-8," +
@@ -233,137 +322,159 @@ export default function RiwayatTransaksi() {
     document.body.removeChild(link);
   }
 
-  return <>
-    <Header title="Riwayat Transaksi" subtitle="Rekap lengkap arus kas, metode pembayaran, dan log transaksi pelanggan."/>
-    <section className="content history-content">
-      <div className="stat-grid history-stats">
-        <StatCard label="TOTAL OMSET BULAN INI" value="Rp. 489.000" icon="hand"/>
-        <StatCard label="TRANSAKSI BULAN INI" value="1.287 Transaksi" icon="receipt"/>
-        <StatCard label="TRANSAKSI PENDAPATAN TERBESAR" value="Rp. 360.000" icon="dollar"/>
-      </div>
+  return (
+    <>
+      <Header title="Riwayat Transaksi" subtitle="Rekap lengkap arus kas, metode pembayaran, dan log transaksi pelanggan." />
+      <section className="content history-content">
+        <div className="stat-grid history-stats">
+          <StatCard label="TOTAL OMSET LUNAS" value={formatRupiah(totalRevenue)} icon="hand" />
+          <StatCard label="TOTAL TRANSAKSI" value={`${transactions.length} Transaksi`} icon="receipt" />
+          <StatCard label="TRANSAKSI TERBESAR" value={formatRupiah(highestAmount)} icon="dollar" />
+        </div>
 
-      <div className="toolbar history-toolbar" style={{ position: "relative" }}>
-        <SearchBox
-          placeholder="Cari Riwayat Transaksi, No Pembayaran, Pelanggan..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
+        <div className="toolbar history-toolbar" style={{ position: "relative" }}>
+          <SearchBox
+            placeholder="Cari Riwayat Transaksi, No Pembayaran, Pelanggan..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+
+          <div className="payment-calendar-anchor" ref={calendarAnchorRef}>
+            <SecondaryButton
+              icon={CalendarDays}
+              onClick={() => setCalOpen((v) => !v)}
+              aria-expanded={calOpen}
+              aria-haspopup="dialog"
+            >
+              TANGGAL
+            </SecondaryButton>
+            {calOpen && (
+              <CalendarPopup
+                anchorRef={calendarAnchorRef}
+                onClose={closeCalendar}
+                onApplyRange={(start, end) => {
+                  setDateRange({ start, end });
+                  setPage(1);
+                }}
+              />
+            )}
+          </div>
+
+          <SecondaryButton icon={Download} onClick={handleDownload}>
+            DOWNLOAD
+          </SecondaryButton>
+        </div>
+
+        <div className="chart-card">
+          <div className="chart-card-header">
+            <div className="chart-label">TOTAL OMSET / PENDAPATAN</div>
+            <span className="chart-badge">Grafik Arus Kas</span>
+          </div>
+          <div className="chart">
+            <div className="chart-y">
+              <span>Tinggi</span>
+              <span>Sedang</span>
+              <span>Rendah</span>
+              <span>Rp 0</span>
+            </div>
+            <div className="chart-svg-wrap">
+              <svg viewBox="0 0 820 155" preserveAspectRatio="none">
+                <g>
+                  <path
+                    d={`${svgPath} L${lastX} 155 L${firstX} 155 Z`}
+                    fill="rgba(70, 100, 232, 0.1)"
+                  />
+                  <path
+                    className="chart-line"
+                    d={svgPath}
+                    fill="none"
+                    stroke="#2531b6"
+                    strokeWidth="1.2"
+                    pathLength="1"
+                  />
+                  {chartPoints.map((pt) => (
+                    <circle
+                      key={pt.day}
+                      className="chart-point"
+                      cx={pt.x}
+                      cy={pt.y}
+                      r="3.5"
+                      fill={pt.value > 0 ? "#4d9d00" : "#94a3b8"}
+                    />
+                  ))}
+                </g>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <Pills
+          items={TX_PILLS}
+          active={TX_PILLS.indexOf(selectedPill)}
+          onChange={(index) => {
+            setSelectedPill(TX_PILLS[index]);
             setPage(1);
           }}
         />
 
-        {/* TANGGAL button & calendar anchor */}
-        <div className="payment-calendar-anchor" ref={calendarAnchorRef}>
-          <SecondaryButton
-            icon={CalendarDays}
-            onClick={() => setCalOpen(v => !v)}
-            aria-expanded={calOpen}
-            aria-haspopup="dialog"
-          >
-            TANGGAL
-          </SecondaryButton>
-          {calOpen && (
-            <CalendarPopup anchorRef={calendarAnchorRef} onClose={closeCalendar} />
-          )}
-        </div>
-
-        <SecondaryButton icon={Download} onClick={handleDownload}>
-          DOWNLOAD
-        </SecondaryButton>
-      </div>
-
-      <div className="chart-card">
-        <div className="chart-card-header">
-          <div className="chart-label">TOTAL OMSET / PENDAPATAN</div>
-          <span className="chart-badge">Grafik Arus Kas</span>
-        </div>
-        <div className="chart">
-          <div className="chart-y">
-            <span>Rp. 2.000.000</span>
-            <span>Rp. 1.500.000</span>
-            <span>Rp. 1.000.000</span>
-            <span>Rp. 500.000</span>
-            <span>Rp. 0</span>
-          </div>
-          <div className="chart-svg-wrap">
-            <svg viewBox="0 0 820 155" preserveAspectRatio="none">
-              <g>
-                <path
-                  d="M70 146 L120 98 L210 55 L330 85 L465 78 L630 28 L770 35 L770 155 L70 155 Z"
-                  fill="rgba(70, 100, 232, 0.1)"
-                />
-                <path
-                  className="chart-line"
-                  d="M70 146 L120 98 L210 55 L330 85 L465 78 L630 28 L770 35"
-                  fill="none"
-                  stroke="#2531b6"
-                  strokeWidth="1.2"
-                  pathLength="1"
-                />
-                <circle className="chart-point" cx="70" cy="146" r="3.5" fill="#ef4444" />
-                <circle className="chart-point" cx="120" cy="98" r="3.5" fill="#ff8a65" />
-                <circle className="chart-point" cx="210" cy="55" r="3.5" fill="#4d9d00" />
-                <circle className="chart-point" cx="330" cy="85" r="3.5" fill="#ff8a65" />
-                <circle className="chart-point" cx="465" cy="78" r="3.5" fill="#ff8a65" />
-                <circle className="chart-point" cx="630" cy="28" r="3.5" fill="#4d9d00" />
-                <circle className="chart-point" cx="770" cy="35" r="3.5" fill="#4d9d00" />
-              </g>
-            </svg>
-          </div>
-        </div>
-      </div>
-
-      <Pills
-        items={TX_PILLS}
-        active={TX_PILLS.indexOf(selectedPill)}
-        onChange={(index) => {
-          setSelectedPill(TX_PILLS[index]);
-          setPage(1);
-        }}
-      />
-
-      <EmptyTable headers={["TANGGAL","NO. TRANSAKSI","PELANGGAN","METODE PEMBAYARAN","STATUS"]} rows={0}>
-        {visibleTransactions.length > 0 ? (
-          visibleTransactions.map((tx) => (
-            <tr key={tx.id}>
-              <td>
-                <strong>{tx.date.split(",")[0]}</strong>
-                <small>{tx.date.split(",")[1]?.trim() ?? ""}</small>
-              </td>
-              <td>
-                <strong>{tx.id}</strong>
-                <small>Order: {tx.orderId}</small>
-              </td>
-              <td>
-                <strong>{tx.customer}</strong>
-                <small>{tx.phone}</small>
-              </td>
-              <td>
-                <strong>{tx.paymentMethod}</strong>
-                <small>{formatRupiah(tx.total)}</small>
-              </td>
-              <td>
-                <span className={`status ${tx.status.toLowerCase().replaceAll(" ", "-")}`}>
-                  {tx.status}
-                </span>
+        <EmptyTable headers={["TANGGAL", "NO. TRANSAKSI", "PELANGGAN", "METODE PEMBAYARAN", "STATUS"]} rows={0}>
+          {visibleTransactions.length > 0 ? (
+            visibleTransactions.map((tx) => (
+              <tr key={tx.id}>
+                <td>
+                  <strong>
+                    {new Date(tx.date).toLocaleDateString("id-ID", {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                    })}
+                  </strong>
+                  <small>
+                    {new Date(tx.date).toLocaleTimeString("id-ID", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}{" "}
+                    WIB
+                  </small>
+                </td>
+                <td>
+                  <strong>{tx.id}</strong>
+                  <small>Order: {tx.orderId}</small>
+                </td>
+                <td>
+                  <strong>{tx.customer}</strong>
+                  <small>{tx.phone || "-"}</small>
+                </td>
+                <td>
+                  <strong>{tx.paymentMethod}</strong>
+                  <small>{formatRupiah(tx.amount)}</small>
+                </td>
+                <td>
+                  <span className={`status ${tx.paymentStatus.toLowerCase().replaceAll(" ", "-")}`}>
+                    {tx.paymentStatus}
+                  </span>
+                </td>
+              </tr>
+            ))
+          ) : (
+            <tr>
+              <td colSpan={5} style={{ textAlign: "center", padding: "24px", color: "#64748b" }}>
+                Belum ada riwayat transaksi.
               </td>
             </tr>
-          ))
-        ) : (
-          <tr>
-            <td colSpan={5} style={{ textAlign: "center", padding: "24px", color: "#64748b" }}>
-              Tidak ada data riwayat transaksi yang cocok.
-            </td>
-          </tr>
-        )}
-      </EmptyTable>
+          )}
+        </EmptyTable>
 
-      <Pagination
-        total={filteredTransactions.length}
-        perPage={perPage}
-        page={page}
-        onPageChange={setPage}
-      />
-    </section>
-  </>;
+        <Pagination
+          total={filteredTransactions.length}
+          perPage={perPage}
+          page={page}
+          onPageChange={setPage}
+        />
+      </section>
+    </>
+  );
 }

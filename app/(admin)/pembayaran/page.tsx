@@ -176,7 +176,25 @@ function PaymentCalendar({ anchorRef, onClose }: PaymentCalendarProps) {
   );
 }
 
-import { DUMMY_PAYMENTS, type DummyPayment } from "@/lib/dummyData";
+import api from "@/lib/api";
+
+interface PaymentItem {
+  id: string;
+  orderId: string;
+  customer: string;
+  amount: number;
+  method: string;
+  status: string;
+  paidAt: string | null;
+  referenceNumber?: string;
+}
+
+interface PaymentStats {
+  formattedRevenue: string;
+  formattedPending: string;
+  paidCount: number;
+  pendingCount: number;
+}
 
 function formatRupiah(amount: number) {
   return new Intl.NumberFormat("id-ID", {
@@ -186,29 +204,66 @@ function formatRupiah(amount: number) {
   }).format(amount);
 }
 
-const PAYMENT_PILLS = ["Semua", "Menunggu Pembayaran", "Sudah Dibayar", "Selesai"];
+const PAYMENT_PILLS = ["Semua", "Belum Bayar", "Menunggu Konfirmasi", "Lunas", "Gagal"];
 
 export default function Pembayaran() {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const calendarAnchorRef = useRef<HTMLDivElement>(null);
+  const [payments, setPayments] = useState<PaymentItem[]>([]);
+  const [stats, setStats] = useState<PaymentStats>({
+    formattedRevenue: "Rp 0",
+    formattedPending: "Rp 0",
+    paidCount: 0,
+    pendingCount: 0,
+  });
   const [search, setSearch] = useState("");
   const [selectedPill, setSelectedPill] = useState("Semua");
   const [page, setPage] = useState(1);
   const perPage = 5;
 
-  const filteredPayments = DUMMY_PAYMENTS.filter((payment) => {
+  async function loadPayments() {
+    try {
+      const [listRes, statsRes] = await Promise.all([
+        api.get("/payments", { params: { limit: 100 } }),
+        api.get("/payments/stats"),
+      ]);
+      if (Array.isArray(listRes?.data?.payments)) {
+        setPayments(listRes.data.payments);
+      }
+      if (statsRes?.data) {
+        setStats(statsRes.data);
+      }
+    } catch (err) {
+      console.warn("Gagal memuat pembayaran:", err);
+    }
+  }
+
+  useEffect(() => {
+    loadPayments();
+  }, []);
+
+  async function handleStatusChange(paymentId: string, newStatus: string) {
+    try {
+      await api.patch(`/payments/${encodeURIComponent(paymentId)}/status`, {
+        status: newStatus,
+      });
+      await loadPayments();
+    } catch (err) {
+      console.error("Gagal memperbarui status pembayaran:", err);
+    }
+  }
+
+  const filteredPayments = payments.filter((payment) => {
     const q = search.trim().toLowerCase();
     const matchesSearch =
       !q ||
+      payment.id.toLowerCase().includes(q) ||
       payment.orderId.toLowerCase().includes(q) ||
       payment.customer.toLowerCase().includes(q) ||
-      payment.phone.includes(q) ||
-      payment.paymentMethod.toLowerCase().includes(q);
+      payment.method.toLowerCase().includes(q);
 
     if (!matchesSearch) return false;
-
     if (selectedPill === "Semua") return true;
-    if (selectedPill === "Sudah Dibayar") return payment.status === "Lunas";
     return payment.status.toLowerCase() === selectedPill.toLowerCase();
   });
 
@@ -234,15 +289,15 @@ export default function Pembayaran() {
 
           <StatCard
             label="MENUNGGU PELUNASAN"
-            value="Rp. 100.000"
-            note="2 Order"
+            value={stats.formattedPending}
+            note={`${stats.pendingCount} Order`}
             icon="clock"
           />
 
           <StatCard
-            label="LUNAS HARI INI"
-            value="Rp. 480.000"
-            note="7 Order"
+            label="TOTAL LUNAS"
+            value={stats.formattedRevenue}
+            note={`${stats.paidCount} Order`}
             icon="hand"
           />
         </div>
@@ -303,22 +358,29 @@ export default function Pembayaran() {
               <tr key={p.id}>
                 <td>
                   <strong>{p.orderId}</strong>
-                  <small>{p.paidAt ?? "Menunggu konfirmasi"}</small>
+                  <small>{p.paidAt ? new Date(p.paidAt).toLocaleString("id-ID") : "Menunggu konfirmasi"}</small>
                 </td>
                 <td>
                   <strong>{p.customer}</strong>
-                  <small>{p.phone}</small>
+                  <small>{p.referenceNumber || "-"}</small>
                 </td>
                 <td>
-                  <strong>{formatRupiah(p.total)}</strong>
+                  <strong>{formatRupiah(p.amount)}</strong>
                 </td>
                 <td>
-                  <span className={`status ${p.status.toLowerCase().replaceAll(" ", "-")}`}>
-                    {p.status}
-                  </span>
+                  <select
+                    className="order-row-status"
+                    aria-label={`Status pembayaran ${p.id}`}
+                    value={p.status}
+                    onChange={(e) => handleStatusChange(p.id, e.target.value)}
+                  >
+                    {["Belum Bayar", "Menunggu Konfirmasi", "Lunas", "Gagal"].map((st) => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
+                  </select>
                 </td>
                 <td>
-                  <strong>{p.paymentMethod}</strong>
+                  <strong>{p.method}</strong>
                   <small>{p.id}</small>
                 </td>
               </tr>

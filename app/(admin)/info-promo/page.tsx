@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Header from "@/components/Header";
 import {
   StatCard,
@@ -10,28 +10,60 @@ import {
   EmptyTable,
   Pagination,
 } from "@/components/UI";
-import { FileDown, Plus, Pencil, Trash2 } from "lucide-react";
-import { DUMMY_PROMOS, type DummyPromo } from "@/lib/dummyData";
+import { FileDown, Plus } from "lucide-react";
+import api from "@/lib/api";
 
 const PROMO_PILLS = ["Semua", "Aktif", "Non Aktif"];
 
+interface PromoRow {
+  id: string;
+  code: string;
+  title: string;
+  discountType: string;
+  discountValue: number;
+  validUntil: string;
+  isActive: boolean;
+}
+
 export default function InfoPromo() {
+  const [promos, setPromos] = useState<PromoRow[]>([]);
+  const [stats, setStats] = useState<any>(null);
   const [search, setSearch] = useState("");
   const [selectedPill, setSelectedPill] = useState("Semua");
   const [page, setPage] = useState(1);
   const perPage = 5;
 
-  const filteredPromos = DUMMY_PROMOS.filter((promo) => {
+  useEffect(() => {
+    let mounted = true;
+    async function loadPromos() {
+      try {
+        const [listRes, statsRes] = await Promise.all([
+          api.get("/promos"),
+          api.get("/promos/stats"),
+        ]);
+        if (mounted && Array.isArray(listRes?.data)) setPromos(listRes.data);
+        if (mounted && statsRes?.data) setStats(statsRes.data);
+      } catch (err) {
+        console.warn("Gagal memuat promo:", err);
+      }
+    }
+    loadPromos();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const filteredPromos = promos.filter((promo) => {
     const q = search.trim().toLowerCase();
     const matchesSearch =
       !q ||
-      promo.name.toLowerCase().includes(q) ||
-      promo.code.toLowerCase().includes(q) ||
-      promo.discount.toLowerCase().includes(q);
+      promo.title.toLowerCase().includes(q) ||
+      promo.code.toLowerCase().includes(q);
 
     if (!matchesSearch) return false;
     if (selectedPill === "Semua") return true;
-    return promo.status === selectedPill;
+    if (selectedPill === "Aktif") return promo.isActive;
+    return !promo.isActive;
   });
 
   const visiblePromos = filteredPromos.slice((page - 1) * perPage, page * perPage);
@@ -48,26 +80,26 @@ export default function InfoPromo() {
         <div className="promo-stat-grid">
           <StatCard
             label={<>TOTAL PROMO<br />AKTIF</>}
-            value="8 Promo"
-            note="+2 bulan ini"
+            value={stats?.totalActivePromos?.value ?? `${promos.filter((p) => p.isActive).length} Promo`}
+            note={stats?.totalActivePromos?.note ?? "Sinkron dengan Mobile"}
             icon="megaphone"
           />
           <StatCard
             label={<>TOTAL KLAIM<br />VOUCHER</>}
-            value="1.425 x"
-            note="Meningkat 18%"
+            value={stats?.totalClaims?.value ?? "0 x"}
+            note={stats?.totalClaims?.note ?? "Total klaim"}
             icon="ticket"
           />
           <StatCard
             label={<>ESTIMASI HEMAT<br />PELANGGAN</>}
-            value="Rp 12.850.000"
-            note="Total subsidi diskon"
+            value={stats?.estimatedCustomerSavings?.value ?? "Rp 0"}
+            note={stats?.estimatedCustomerSavings?.note ?? "Total subsidi diskon"}
             icon="percent"
           />
           <StatCard
             label={<>PROMO<br />TERPOPULER</>}
-            value={<>KILATHEMAT<br />(25%)</>}
-            note="420x digunakan di pesanan"
+            value={stats?.mostUsedCoupon?.value ?? "-"}
+            note={stats?.mostUsedCoupon?.note ?? "-"}
             icon="percent"
           />
         </div>
@@ -107,21 +139,25 @@ export default function InfoPromo() {
             visiblePromos.map((promo) => (
               <tr key={promo.id}>
                 <td style={{ textAlign: "left", paddingLeft: "20px" }}>
-                  <strong>{promo.name}</strong>
+                  <strong>{promo.title}</strong>
                   <small>ID: {promo.id}</small>
                 </td>
                 <td>
                   <span className="promo-code-tag">{promo.code}</span>
                 </td>
                 <td>
-                  <strong>{promo.discount}</strong>
+                  <strong>
+                    {promo.discountType === "percentage"
+                      ? `${promo.discountValue}%`
+                      : `Rp ${Number(promo.discountValue || 0).toLocaleString("id-ID")}`}
+                  </strong>
                 </td>
                 <td>
-                  <strong style={{ fontSize: "12px" }}>{promo.period}</strong>
+                  <strong style={{ fontSize: "12px" }}>s/d {promo.validUntil}</strong>
                 </td>
                 <td>
-                  <span className={`status ${promo.status.toLowerCase().replaceAll(" ", "-")}`}>
-                    {promo.status}
+                  <span className={`status ${promo.isActive ? "aktif" : "non-aktif"}`}>
+                    {promo.isActive ? "Aktif" : "Non Aktif"}
                   </span>
                 </td>
               </tr>

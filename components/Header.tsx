@@ -1,4 +1,9 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Bell, CircleUserRound } from "lucide-react";
+import { getAuthUser } from "@/lib/api";
 
 interface HeaderProps {
   title?: string;
@@ -7,6 +12,15 @@ interface HeaderProps {
 }
 
 export default function Header({ title, subtitle, hide = false }: HeaderProps) {
+  const [adminName, setAdminName] = useState("Super Admin");
+
+  useEffect(() => {
+    const user = getAuthUser();
+    if (user?.name) {
+      setAdminName(user.name);
+    }
+  }, []);
+
   return (
     <header className={`page-header ${hide ? "header-empty" : ""}`}>
       {!hide && (
@@ -16,8 +30,21 @@ export default function Header({ title, subtitle, hide = false }: HeaderProps) {
         </div>
       )}
       <div className="header-account">
-        <Bell size={28} strokeWidth={1.9} />
-        <span><CircleUserRound size={28} strokeWidth={1.9} />Admin Laundry</span>
+        <Link
+          href="/notifikasi"
+          aria-label="Notifikasi"
+          style={{ color: "inherit", display: "inline-flex", alignItems: "center" }}
+        >
+          <Bell size={28} strokeWidth={1.9} />
+        </Link>
+        <Link
+          href="/profil-admin"
+          aria-label="Buka Profil Admin"
+          title="Profil Admin"
+          style={{ color: "inherit", textDecoration: "none", display: "inline-flex", alignItems: "center" }}
+        >
+          <span><CircleUserRound size={28} strokeWidth={1.9} />{adminName}</span>
+        </Link>
       </div>
     </header>
   );

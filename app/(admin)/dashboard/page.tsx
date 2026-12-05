@@ -1,18 +1,18 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Header from "@/components/Header";
 import { StatCard, Pills, EmptyTable, Pagination } from "@/components/UI";
 import { QrCode, Hourglass, Clock3, SquareCheckBig, Truck } from "lucide-react";
-import { DUMMY_ORDERS, type DummyOrder } from "@/lib/dummyData";
+import api from "@/lib/api";
 
-const PILL_OPTIONS = ["Semua", "Sedang Cuci", "Siap Diambil", "Pengeringan", "Pengantaran"];
+const PILL_OPTIONS = ["Semua", "Pending", "Diterima", "Dicuci", "Disetrika", "Siap Diambil", "Diantar", "Selesai"];
 
 function getOrderIcon(status: string, index: number) {
-  if (status === "Sedang Cuci") return <Hourglass size={20} />;
-  if (status === "Pengeringan") return <Clock3 size={20} />;
+  if (status === "Dicuci" || status === "Sedang Cuci") return <Hourglass size={20} />;
+  if (status === "Disetrika" || status === "Pengeringan") return <Clock3 size={20} />;
   if (status === "Siap Diambil" || status === "Selesai") return <SquareCheckBig size={20} />;
-  if (status === "Pengantaran" || status === "Antaran") return <Truck size={20} />;
+  if (status === "Diantar" || status === "Pengantaran" || status === "Antaran") return <Truck size={20} />;
   return index % 2 === 0 ? <QrCode size={20} /> : <Clock3 size={20} />;
 }
 
@@ -27,19 +27,39 @@ function formatRupiah(amount: number) {
 export default function Dashboard() {
   const [selectedFilter, setSelectedFilter] = useState("Semua");
   const [page, setPage] = useState(1);
+  const [orders, setOrders] = useState<any[]>([]);
+  const [stats, setStats] = useState<any>(null);
   const perPage = 5;
 
-  const filteredOrders = useMemo(() => {
-    if (selectedFilter === "Semua") return DUMMY_ORDERS;
-    return DUMMY_ORDERS.filter((order) => {
-      if (selectedFilter === "Pengeringan") {
-        return order.status === "Sedang Cuci" || order.service.toLowerCase().includes("kering");
+  useEffect(() => {
+    let mounted = true;
+    async function loadDashboard() {
+      try {
+        const [statsRes, ordersRes] = await Promise.all([
+          api.get("/dashboard/stats"),
+          api.get("/orders", { params: { limit: 100 } }),
+        ]);
+        if (mounted && statsRes?.data) setStats(statsRes.data);
+        if (mounted && Array.isArray(ordersRes?.data?.orders)) {
+          setOrders(ordersRes.data.orders);
+        }
+      } catch (err) {
+        console.warn("Gagal memuat dashboard:", err);
       }
-      return order.status.toLowerCase() === selectedFilter.toLowerCase();
-    });
-  }, [selectedFilter]);
+    }
+    loadDashboard();
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
-  const totalPages = Math.ceil(filteredOrders.length / perPage) || 1;
+  const filteredOrders = useMemo(() => {
+    if (selectedFilter === "Semua") return orders;
+    return orders.filter(
+      (order) => String(order.status || "").toLowerCase() === selectedFilter.toLowerCase(),
+    );
+  }, [orders, selectedFilter]);
+
   const currentOrders = filteredOrders.slice((page - 1) * perPage, page * perPage);
 
   return (
@@ -49,47 +69,47 @@ export default function Dashboard() {
         <div className="stat-grid dashboard-stats">
           <StatCard
             label="TOTAL PESANAN"
-            value={<><b>142</b> Pesanan</>}
-            note="Kapasitas 82%"
+            value={<><b>{stats?.totalOrders?.value ?? orders.length}</b> {stats?.totalOrders?.unit ?? "Pesanan"}</>}
+            note={stats?.totalOrders?.note ?? "Data real-time backend"}
             icon="receipt"
           />
           <StatCard
             label="PESANAN DIPROSES"
-            value={<><b>38</b> Pesanan</>}
+            value={<><b>{stats?.inProcess?.value ?? 0}</b> {stats?.inProcess?.unit ?? "Pesanan"}</>}
             note={
               <>
-                <span>● 21 Cuci</span>
+                <span>{stats?.inProcess?.breakdown?.[0] ?? "● 0 Cuci"}</span>
                 <br />
-                <span>● 17 Pengering</span>
+                <span>{stats?.inProcess?.breakdown?.[1] ?? "● 0 Setrika"}</span>
               </>
             }
-            badge="Aktif"
+            badge={stats?.inProcess?.badge ?? "Aktif"}
             icon="wash"
           />
           <StatCard
             label="SELESAI"
-            value={<><b>89</b> Paket</>}
+            value={<><b>{stats?.completed?.value ?? 0}</b> {stats?.completed?.unit ?? "Paket"}</>}
             note={
               <>
-                <span>● 63 Diambil</span>
+                <span>{stats?.completed?.breakdown?.[0] ?? "● 0 Selesai"}</span>
                 <br />
-                <span>● 26 Di Rak</span>
+                <span>{stats?.completed?.breakdown?.[1] ?? "● 0 Siap/Antar"}</span>
               </>
             }
-            badge="On-Time"
+            badge={stats?.completed?.badge ?? "On-Time"}
             icon="receipt"
           />
           <StatCard
             label="PENDING/ANTREAN"
-            value={<><b>142</b> Antrean</>}
+            value={<><b>{stats?.pending?.value ?? 0}</b> {stats?.pending?.unit ?? "Antrean"}</>}
             note={
               <>
-                <span>● 9 Konfirmasi</span>
+                <span>{stats?.pending?.breakdown?.[0] ?? "● 0 Konfirmasi"}</span>
                 <br />
-                <span>● 6 Timbang</span>
+                <span>{stats?.pending?.breakdown?.[1] ?? "● 0 Timbang"}</span>
               </>
             }
-            badge="Prioritas"
+            badge={stats?.pending?.badge ?? "Prioritas"}
             icon="clock"
           />
         </div>

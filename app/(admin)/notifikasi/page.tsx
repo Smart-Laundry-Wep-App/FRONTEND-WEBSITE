@@ -1,13 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Header from "@/components/Header";
 import { SearchBox, PrimaryButton, EmptyTable, Pagination } from "@/components/UI";
 import { Plus, X, Send, Bell } from "lucide-react";
-import { DUMMY_NOTIFICATIONS, type DummyNotification } from "@/lib/dummyData";
+import api from "@/lib/api";
+
+interface NotificationRow {
+  id: string;
+  orderId: string;
+  title: string;
+  message: string;
+  recipient?: string;
+  status: string;
+  createdAt: string;
+}
 
 export default function Notifikasi() {
-  const [notifications, setNotifications] = useState<DummyNotification[]>(DUMMY_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState<NotificationRow[]>([]);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -15,46 +25,60 @@ export default function Notifikasi() {
   const [newMessage, setNewMessage] = useState("");
   const perPage = 5;
 
+  async function loadNotifications() {
+    try {
+      const res = await api.get("/notifications", { params: { limit: 100 } });
+      if (Array.isArray(res?.data?.notifications)) {
+        setNotifications(res.data.notifications);
+      }
+    } catch (err) {
+      console.warn("Gagal memuat notifikasi:", err);
+    }
+  }
+
+  useEffect(() => {
+    loadNotifications();
+  }, []);
+
   const filtered = notifications.filter((item) => {
     const q = search.trim().toLowerCase();
     return (
       !q ||
       item.title.toLowerCase().includes(q) ||
       item.message.toLowerCase().includes(q) ||
+      String(item.recipient || "").toLowerCase().includes(q) ||
       item.status.toLowerCase().includes(q)
     );
   });
 
   const visibleNotifications = filtered.slice((page - 1) * perPage, page * perPage);
 
-  function handleAddNotification(e: React.FormEvent) {
+  async function handleAddNotification(e: React.FormEvent) {
     e.preventDefault();
     if (!newTitle.trim() || !newMessage.trim()) return;
 
-    const newItem: DummyNotification = {
-      id: `notif-${Date.now()}`,
-      title: newTitle.trim(),
-      message: newMessage.trim(),
-      date: new Date().toLocaleDateString("id-ID", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }).toUpperCase(),
-      status: "Terkirim",
-    };
-
-    setNotifications([newItem, ...notifications]);
-    setNewTitle("");
-    setNewMessage("");
-    setIsModalOpen(false);
-    setPage(1);
+    try {
+      const res = await api.post("/notifications/send", {
+        title: newTitle.trim(),
+        message: newMessage.trim(),
+      });
+      if (res?.data) {
+        setNotifications((prev) => [res.data, ...prev]);
+      }
+      setNewTitle("");
+      setNewMessage("");
+      setIsModalOpen(false);
+      setPage(1);
+    } catch (err) {
+      console.error("Gagal mengirim notifikasi:", err);
+    }
   }
 
   return (
     <>
       <Header
         title="Kelola Notifikasi"
-        subtitle="Kelola pesan notifikasi WhatsApp/SMS otomatis, status pesanan, dan promo pelanggan"
+        subtitle="Kelola pesan notifikasi otomatis, status pesanan, dan promo pelanggan"
       />
       <section className="content notification-content">
         <div className="toolbar notification-toolbar">
@@ -77,13 +101,19 @@ export default function Notifikasi() {
               <tr key={r.id}>
                 <td style={{ minWidth: "180px" }}>
                   <strong>{r.title}</strong>
-                  <small>ID: {r.id}</small>
+                  <small>{r.recipient || `ID: ${r.id}`}</small>
                 </td>
                 <td style={{ textAlign: "left", padding: "12px 20px", maxWidth: "420px" }}>
                   <p style={{ margin: 0, lineHeight: 1.4, color: "#334155" }}>{r.message}</p>
                 </td>
                 <td style={{ minWidth: "130px" }}>
-                  <strong>{r.date}</strong>
+                  <strong>
+                    {new Date(r.createdAt).toLocaleDateString("id-ID", {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                    }).toUpperCase()}
+                  </strong>
                 </td>
                 <td style={{ minWidth: "130px" }}>
                   <span className={`status ${r.status.toLowerCase().replaceAll(" ", "-")}`}>
@@ -95,7 +125,7 @@ export default function Notifikasi() {
           ) : (
             <tr>
               <td colSpan={4} style={{ textAlign: "center", padding: "24px", color: "#64748b" }}>
-                Tidak ada data notifikasi yang cocok.
+                Belum ada data notifikasi.
               </td>
             </tr>
           )}
@@ -109,7 +139,6 @@ export default function Notifikasi() {
         />
       </section>
 
-      {/* MODAL KIRIM NOTIFIKASI */}
       {isModalOpen && (
         <div
           className="om-overlay om-overlay--open"
@@ -124,7 +153,7 @@ export default function Notifikasi() {
               </div>
               <div className="om-header-copy">
                 <h2>Kirim Notifikasi Pelanggan</h2>
-                <p>Broadcast pesan WhatsApp atau notifikasi pesanan pelanggan</p>
+                <p>Broadcast pesan atau notifikasi pesanan pelanggan</p>
               </div>
               <button
                 className="om-close"
@@ -144,7 +173,7 @@ export default function Notifikasi() {
                 <input
                   type="text"
                   required
-                  placeholder="Contoh: Pesanan #ORD-8929 Siap Diambil"
+                  placeholder="Contoh: Pesanan Siap Diambil"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
                   style={{
@@ -164,7 +193,7 @@ export default function Notifikasi() {
                 <textarea
                   required
                   rows={4}
-                  placeholder="Halo Kak [Nama Pelanggan], cucian Anda sudah selesai dikemas rapi..."
+                  placeholder="Tulis isi pesan notifikasi untuk pelanggan..."
                   value={newMessage}
                   onChange={(e) => setNewMessage(e.target.value)}
                   style={{

@@ -196,21 +196,6 @@ export const authApi = {
     return response;
   },
 
-  register: async (payload: {
-    name: string;
-    email: string;
-    username: string;
-    password: string;
-    phone?: string;
-    role?: string;
-  }) => {
-    const response = await api.post<LoginResponseData>("/auth/register", payload);
-    if (response.data?.token && response.data?.user) {
-      setAuthSession(response.data.token, response.data.user);
-    }
-    return response;
-  },
-
   getMe: async () => {
     return api.get<UserProfile>("/auth/me");
   },

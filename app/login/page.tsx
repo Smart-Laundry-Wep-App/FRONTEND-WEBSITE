@@ -5,11 +5,11 @@ import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Mail, Lock, Eye, EyeOff, Loader2 } from "lucide-react";
-import { authApi } from "@/lib/api";
+import { authApi, clearAuthSession } from "@/lib/api";
 
 export default function Login() {
   const [show, setShow] = useState(false);
-  const [identifier, setIdentifier] = useState("admin");
+  const [email, setEmail] = useState("admin@scalaundry.id");
   const [password, setPassword] = useState("admin123");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,24 +21,33 @@ export default function Login() {
     setError(null);
     setSuccess(null);
 
-    if (!identifier.trim() || !password) {
-      setError("Email/Username dan Password wajib diisi");
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !password) {
+      setError("Email Super Admin dan Password wajib diisi");
       return;
     }
 
     setLoading(true);
     try {
       const res = await authApi.login({
-        identifier: identifier.trim(),
+        identifier: cleanEmail,
+        email: cleanEmail,
         password,
       });
 
-      setSuccess(`Login berhasil! Mengalihkan ke dashboard...`);
-      setTimeout(() => {
-        router.push("/dashboard");
-      }, 600);
+      const role = String(res.data?.user?.role || "").toLowerCase();
+      const isAdmin =
+        role.includes("admin") || role.includes("kasir") || role.includes("operator");
+      if (!isAdmin) {
+        clearAuthSession();
+        setError("Akun ini bukan akun Super Admin / Admin. Gunakan aplikasi mobile untuk pelanggan.");
+        return;
+      }
+
+      setSuccess("Login Super Admin berhasil! Mengalihkan ke dashboard...");
+      router.replace("/dashboard");
     } catch (err: any) {
-      setError(err?.message || "Gagal masuk. Periksa kembali username dan password Anda.");
+      setError(err?.message || "Gagal masuk. Periksa kembali email dan password Super Admin Anda.");
     } finally {
       setLoading(false);
     }
@@ -47,7 +56,6 @@ export default function Login() {
   return (
     <main className="auth-page">
       <form className="auth-card" onSubmit={handleSubmit}>
-
         {/* LOGO SCA SMART LAUNDRY */}
         <Image
           src="/logo.png"
@@ -58,9 +66,9 @@ export default function Login() {
           priority
         />
 
-        {/* ADMIN */}
+        {/* SUPER ADMIN */}
         <span className="admin-pill">
-          ● &nbsp;Admin
+          ● &nbsp;Super Admin
         </span>
 
         {/* TITLE */}
@@ -74,7 +82,7 @@ export default function Login() {
         <p className="auth-welcome">
           Selamat Datang Kembali! Silahkan
           <br />
-          Masukan Akun Anda
+          Masukan Email Super Admin Anda
         </p>
 
         {/* ERROR / SUCCESS ALERTS */}
@@ -116,21 +124,21 @@ export default function Login() {
           </div>
         )}
 
-        {/* EMAIL / USERNAME */}
-        <label htmlFor="login-identifier">EMAIL / USERNAME</label>
+        {/* EMAIL SUPER ADMIN */}
+        <label htmlFor="login-email">EMAIL SUPER ADMIN</label>
 
         <div className="auth-field">
           <Mail size={20} />
 
           <input
-            id="login-identifier"
-            type="text"
-            placeholder="Masukan Email atau Username"
-            value={identifier}
-            onChange={(e) => setIdentifier(e.target.value)}
+            id="login-email"
+            type="email"
+            placeholder="admin@scalaundry.id"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
             disabled={loading}
             required
-            autoComplete="username"
+            autoComplete="email"
           />
         </div>
 
@@ -160,17 +168,8 @@ export default function Login() {
                 : "Tampilkan password"
             }
           >
-            {show ? (
-              <Eye size={20} />
-            ) : (
-              <EyeOff size={20} />
-            )}
+            {show ? <Eye size={20} /> : <EyeOff size={20} />}
           </button>
-        </div>
-
-        {/* LUPA PASSWORD - TEPAT DI BAWAH FIELD PASSWORD */}
-        <div className="auth-forgot">
-          <a href="#">Lupa Password?</a>
         </div>
 
         {/* LOGIN SUBMIT */}
@@ -179,6 +178,7 @@ export default function Login() {
           className="auth-submit"
           disabled={loading}
           style={{
+            marginTop: "18px",
             opacity: loading ? 0.75 : 1,
             cursor: loading ? "wait" : "pointer",
             display: "flex",
@@ -197,46 +197,20 @@ export default function Login() {
           )}
         </button>
 
-        {/* DEMO INFO BADGE */}
+        {/* SUPER ADMIN INFO */}
         <div
           style={{
-            marginTop: "10px",
+            marginTop: "12px",
             fontSize: "11px",
             color: "#64748b",
             background: "#f1f5f9",
-            padding: "6px 10px",
+            padding: "8px 10px",
             borderRadius: "6px",
           }}
         >
-          Testing Default: <strong>admin</strong> / <strong>admin123</strong>
+          Akun Super Admin: <strong>admin@scalaundry.id</strong> / <strong>admin123</strong>
         </div>
-
-        {/* OR */}
-        <div className="auth-or">
-          <span>Atau Masuk Dengan</span>
-        </div>
-
-        {/* SOCIAL LOGIN */}
-        <div className="social-row">
-          <button type="button">
-            <svg className="social-icon google-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.5 5.5 0 0 1-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09Z" />
-              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.15v2.84A11 11 0 0 0 12 23Z" />
-              <path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.15a11 11 0 0 0 0 9.88l3.69-2.84Z" />
-              <path fill="#EA4335" d="M12 4.36c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 1.09 14.97 0 12 0a11 11 0 0 0-9.85 7.06l3.69 2.84C6.71 7.29 9.14 4.36 12 4.36Z" />
-            </svg>
-            Google
-          </button>
-
-          <button type="button">
-            <svg className="social-icon facebook-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="currentColor" d="M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.1 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047V9.413c0-3.025 1.792-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.98h-1.513c-1.49 0-1.956.93-1.956 1.886v2.255h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.1 24 12.073Z" />
-            </svg>
-            Facebook
-          </button>
-        </div>
-
       </form>
     </main>
   );
-}
+}
