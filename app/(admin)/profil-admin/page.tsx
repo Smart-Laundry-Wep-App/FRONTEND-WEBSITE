@@ -1,25 +1,43 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import Header from "@/components/Header";
 import { ProfileIcon, InputField } from "@/components/UI";
-import { Mail, UserRound, Phone, MapPin, Shield, Check, Lock } from "lucide-react";
+import { Mail, UserRound, Phone, MapPin, Shield, Check, Lock, Upload } from "lucide-react";
 import api, { getAuthUser, setAuthUser } from "@/lib/api";
+import {
+  ALLOWED_UPLOAD_MIME_TYPES,
+  MAX_UPLOAD_FILE_BYTES,
+  changePasswordSchema,
+  profileSchema,
+  type ChangePasswordFormValues,
+  type ProfileFormValues,
+} from "@/lib/schemas";
 
 export default function ProfilAdmin() {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
   const [role, setRole] = useState("Super Admin");
-  const [phone, setPhone] = useState("");
-  const [branch, setBranch] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState("-");
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordSaved, setPasswordSaved] = useState(false);
   const [passwordError, setPasswordError] = useState("");
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [uploadMessage, setUploadMessage] = useState("");
+  const [uploadError, setUploadError] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const profileForm = useForm<ProfileFormValues>({
+    resolver: zodResolver(profileSchema),
+    defaultValues: { name: "", email: "", phone: "", branch: "" },
+  });
+
+  const passwordForm = useForm<ChangePasswordFormValues>({
+    resolver: zodResolver(changePasswordSchema),
+    defaultValues: { currentPassword: "", newPassword: "", confirmPassword: "" },
+  });
 
   useEffect(() => {
     let mounted = true;
@@ -28,21 +46,27 @@ export default function ProfilAdmin() {
         const res = await api.get("/profile");
         const p = res?.data;
         if (mounted && p) {
-          setName(p.name || "");
-          setEmail(p.email || "");
+          profileForm.reset({
+            name: p.name || "",
+            email: p.email || "",
+            phone: p.phone || "",
+            branch: p.branch || "",
+          });
           setRole(p.role || "Super Admin");
-          setPhone(p.phone || "");
-          setBranch(p.branch || "");
+          setAvatarUrl(p.avatar || null);
           setLastUpdated(p.lastUpdated || "Hari ini");
         }
       } catch (err: any) {
         const fallback = getAuthUser();
         if (mounted && fallback) {
-          setName(fallback.name || "");
-          setEmail(fallback.email || "");
+          profileForm.reset({
+            name: fallback.name || "",
+            email: fallback.email || "",
+            phone: fallback.phone || "",
+            branch: fallback.branch || "",
+          });
           setRole(fallback.role || "Super Admin");
-          setPhone(fallback.phone || "");
-          setBranch(fallback.branch || "");
+          setAvatarUrl(fallback.avatar || null);
         } else if (mounted) {
           setError(err?.message || "Gagal memuat profil admin.");
         }
@@ -52,13 +76,12 @@ export default function ProfilAdmin() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [profileForm]);
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async (values: ProfileFormValues) => {
     setError("");
     try {
-      const res = await api.put("/profile", { name, email, phone, branch });
+      const res = await api.put("/profile", values);
       if (res?.data) {
         setAuthUser(res.data);
       }
@@ -69,26 +92,14 @@ export default function ProfilAdmin() {
     }
   };
 
-  const handleChangePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleChangePassword = async (values: ChangePasswordFormValues) => {
     setPasswordError("");
-    if (!currentPassword || !newPassword) {
-      setPasswordError("Kata sandi saat ini dan kata sandi baru wajib diisi.");
-      return;
-    }
-    if (newPassword.length < 6) {
-      setPasswordError("Kata sandi baru minimal 6 karakter.");
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setPasswordError("Konfirmasi kata sandi baru tidak cocok.");
-      return;
-    }
     try {
-      await api.put("/profile/change-password", { currentPassword, newPassword });
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
+      await api.put("/profile/change-password", {
+        currentPassword: values.currentPassword,
+        newPassword: values.newPassword,
+      });
+      passwordForm.reset();
       setPasswordSaved(true);
       setTimeout(() => setPasswordSaved(false), 2500);
     } catch (err: any) {
@@ -96,34 +107,126 @@ export default function ProfilAdmin() {
     }
   };
 
+  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setUploadError("");
+    setUploadMessage("");
+
+    if (!ALLOWED_UPLOAD_MIME_TYPES.includes(file.type as (typeof ALLOWED_UPLOAD_MIME_TYPES)[number])) {
+      setUploadError("Format berkas harus JPG, PNG, atau WEBP.");
+      return;
+    }
+
+    if (file.size <= 0 || file.size > MAX_UPLOAD_FILE_BYTES) {
+      setUploadError("Ukuran berkas maksimum adalah 2 MB.");
+      return;
+    }
+
+    setUploadingAvatar(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const uploadRes = await fetch("/api/upload", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        body: formData,
+      });
+
+      const uploadJson = await uploadRes.json().catch(() => null);
+      if (!uploadRes.ok || !uploadJson?.data?.url) {
+        throw new Error(uploadJson?.message || "Gagal mengunggah foto ke cloud storage.");
+      }
+
+      const cloudUrl = String(uploadJson.data.url);
+      const profileRes = await api.put("/profile", { avatar: cloudUrl });
+      setAvatarUrl(cloudUrl);
+      if (profileRes?.data) {
+        setAuthUser(profileRes.data);
+      }
+      setUploadMessage("Foto profil berhasil diunggah ke Vercel Blob dan disimpan.");
+    } catch (err: any) {
+      setUploadError(err?.message || "Gagal mengunggah foto profil.");
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const watchedName = profileForm.watch("name");
+  const watchedEmail = profileForm.watch("email");
+
   return (
     <>
       <Header
         title="Profil Admin"
-        subtitle="Kelola informasi akun, peran akses, dan kontak operasional administrator."
+        subtitle="Kelola informasi akun, peran akses, foto profil cloud, dan kontak operasional administrator."
       />
       <section className="content profile-content">
         <div className="profile-container">
           <div className="profile-summary card">
             <div className="profile-summary-left">
               <div className="profile-wrap">
-                <ProfileIcon />
+                <ProfileIcon avatarUrl={avatarUrl} />
                 <span className="online-dot" />
               </div>
               <div className="profile-info">
                 <div className="profile-name-row">
-                  <h2>{name || "Super Admin"}</h2>
+                  <h2>{watchedName || "Super Admin"}</h2>
                   <span className="profile-status-pill">Aktif</span>
                 </div>
                 <p>
-                  <Mail size={16} /> {email || "-"}
+                  <Mail size={16} /> {watchedEmail || "-"}
                 </p>
                 <small>Terakhir diperbarui: {lastUpdated}</small>
+
+                <div style={{ marginTop: "10px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleAvatarFileChange}
+                    style={{ display: "none" }}
+                    aria-label="Pilih berkas foto profil"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploadingAvatar}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      padding: "6px 12px",
+                      borderRadius: "8px",
+                      border: "1px solid #cbd5e1",
+                      background: "#ffffff",
+                      color: "#1b22a7",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      cursor: uploadingAvatar ? "wait" : "pointer",
+                    }}
+                  >
+                    <Upload size={14} />
+                    {uploadingAvatar ? "Mengunggah..." : "Unggah Foto Profil (JPG/PNG/WEBP, maks 2 MB)"}
+                  </button>
+                </div>
+                {uploadError && (
+                  <p style={{ color: "#b91c1c", fontSize: "12px", marginTop: "6px" }}>{uploadError}</p>
+                )}
+                {uploadMessage && (
+                  <p style={{ color: "#15803d", fontSize: "12px", marginTop: "6px" }}>{uploadMessage}</p>
+                )}
               </div>
             </div>
           </div>
 
-          <form className="profile-form card" onSubmit={handleSave}>
+          <form className="profile-form card" onSubmit={profileForm.handleSubmit(handleSave)} noValidate>
             <div className="profile-card-heading">
               <h3>Informasi Pribadi &amp; Kontak</h3>
               <p>Perbarui data akun admin dan penugasan operasional outlet</p>
@@ -134,21 +237,33 @@ export default function ProfilAdmin() {
             )}
 
             <div className="two-fields">
-              <InputField
-                label="Nama Lengkap"
-                icon={UserRound}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Nama lengkap admin"
-              />
-              <InputField
-                label="Email"
-                icon={Mail}
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@scalaundry.id"
-              />
+              <div>
+                <InputField
+                  label="Nama Lengkap"
+                  icon={UserRound}
+                  placeholder="Nama lengkap admin"
+                  {...profileForm.register("name")}
+                />
+                {profileForm.formState.errors.name?.message && (
+                  <p style={{ color: "#b91c1c", fontSize: "12px", marginTop: "4px" }}>
+                    {profileForm.formState.errors.name.message}
+                  </p>
+                )}
+              </div>
+              <div>
+                <InputField
+                  label="Email"
+                  icon={Mail}
+                  type="email"
+                  placeholder="admin@scalaundry.id"
+                  {...profileForm.register("email")}
+                />
+                {profileForm.formState.errors.email?.message && (
+                  <p style={{ color: "#b91c1c", fontSize: "12px", marginTop: "4px" }}>
+                    {profileForm.formState.errors.email.message}
+                  </p>
+                )}
+              </div>
             </div>
 
             <label className="form-label">
@@ -160,24 +275,36 @@ export default function ProfilAdmin() {
             </label>
 
             <div className="two-fields">
-              <InputField
-                label="Nomor WhatsApp / Kontak"
-                icon={Phone}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="0812xxxxxxxx"
-              />
-              <InputField
-                label="Outlet"
-                icon={MapPin}
-                value={branch}
-                onChange={(e) => setBranch(e.target.value)}
-                placeholder="Nama cabang outlet"
-              />
+              <div>
+                <InputField
+                  label="Nomor WhatsApp / Kontak"
+                  icon={Phone}
+                  placeholder="0812xxxxxxxx"
+                  {...profileForm.register("phone")}
+                />
+                {profileForm.formState.errors.phone?.message && (
+                  <p style={{ color: "#b91c1c", fontSize: "12px", marginTop: "4px" }}>
+                    {profileForm.formState.errors.phone.message}
+                  </p>
+                )}
+              </div>
+              <div>
+                <InputField
+                  label="Outlet"
+                  icon={MapPin}
+                  placeholder="Nama cabang outlet"
+                  {...profileForm.register("branch")}
+                />
+                {profileForm.formState.errors.branch?.message && (
+                  <p style={{ color: "#b91c1c", fontSize: "12px", marginTop: "4px" }}>
+                    {profileForm.formState.errors.branch.message}
+                  </p>
+                )}
+              </div>
             </div>
 
             <div className="profile-actions-row">
-              <button type="submit" className="save-button">
+              <button type="submit" className="save-button" disabled={profileForm.formState.isSubmitting}>
                 {saved ? (
                   <>
                     <Check size={18} /> &nbsp; Perubahan Berhasil Disimpan!
@@ -189,7 +316,12 @@ export default function ProfilAdmin() {
             </div>
           </form>
 
-          <form className="profile-form card" onSubmit={handleChangePassword} style={{ marginTop: "20px" }}>
+          <form
+            className="profile-form card"
+            onSubmit={passwordForm.handleSubmit(handleChangePassword)}
+            style={{ marginTop: "20px" }}
+            noValidate
+          >
             <div className="profile-card-heading">
               <h3>Keamanan Akun &amp; Kata Sandi</h3>
               <p>Perbarui kata sandi administrator secara berkala</p>
@@ -203,32 +335,48 @@ export default function ProfilAdmin() {
               label="Kata Sandi Saat Ini"
               icon={Lock}
               type="password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
               placeholder="Masukkan kata sandi saat ini"
+              {...passwordForm.register("currentPassword")}
             />
+            {passwordForm.formState.errors.currentPassword?.message && (
+              <p style={{ color: "#b91c1c", fontSize: "12px", marginTop: "4px" }}>
+                {passwordForm.formState.errors.currentPassword.message}
+              </p>
+            )}
 
             <div className="two-fields">
-              <InputField
-                label="Kata Sandi Baru"
-                icon={Lock}
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Minimal 6 karakter"
-              />
-              <InputField
-                label="Konfirmasi Kata Sandi Baru"
-                icon={Lock}
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Ulangi kata sandi baru"
-              />
+              <div>
+                <InputField
+                  label="Kata Sandi Baru"
+                  icon={Lock}
+                  type="password"
+                  placeholder="Minimal 6 karakter"
+                  {...passwordForm.register("newPassword")}
+                />
+                {passwordForm.formState.errors.newPassword?.message && (
+                  <p style={{ color: "#b91c1c", fontSize: "12px", marginTop: "4px" }}>
+                    {passwordForm.formState.errors.newPassword.message}
+                  </p>
+                )}
+              </div>
+              <div>
+                <InputField
+                  label="Konfirmasi Kata Sandi Baru"
+                  icon={Lock}
+                  type="password"
+                  placeholder="Ulangi kata sandi baru"
+                  {...passwordForm.register("confirmPassword")}
+                />
+                {passwordForm.formState.errors.confirmPassword?.message && (
+                  <p style={{ color: "#b91c1c", fontSize: "12px", marginTop: "4px" }}>
+                    {passwordForm.formState.errors.confirmPassword.message}
+                  </p>
+                )}
+              </div>
             </div>
 
             <div className="profile-actions-row">
-              <button type="submit" className="save-button">
+              <button type="submit" className="save-button" disabled={passwordForm.formState.isSubmitting}>
                 {passwordSaved ? (
                   <>
                     <Check size={18} /> &nbsp; Kata Sandi Diperbarui!

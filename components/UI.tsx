@@ -229,10 +229,28 @@ export function SelectBox({ children }: { children: ReactNode }) {
   );
 }
 
-export function ProfileIcon({ small = false }: { small?: boolean }) {
+export function ProfileIcon({
+  small = false,
+  avatarUrl,
+}: {
+  small?: boolean;
+  avatarUrl?: string | null;
+}) {
+  const showCustomImage =
+    typeof avatarUrl === "string" &&
+    avatarUrl.startsWith("https://");
+
   return (
-    <div className={`profile-circle ${small ? "small" : ""}`}>
-      <UserRound size={small ? 54 : 68} strokeWidth={1.6} />
+    <div className={`profile-circle ${small ? "small" : ""}`} style={{ overflow: "hidden" }}>
+      {showCustomImage ? (
+        <img
+          src={avatarUrl}
+          alt="Foto Profil Admin"
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+        />
+      ) : (
+        <UserRound size={small ? 54 : 68} strokeWidth={1.6} />
+      )}
     </div>
   );
 }

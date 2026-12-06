@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useRef, type FormEvent } from "react";
+import Link from "next/link";
 import { X, User, Phone, WashingMachine, Scale, Coins, CheckCircle2, AlertCircle, Plus, ClipboardList, ChevronDown } from "lucide-react";
 import Header from "@/components/Header";
 import {
@@ -663,7 +664,14 @@ export default function KelolaPesanan() {
           {visibleOrders.length ? visibleOrders.map((order) => (
             <tr key={order.id}>
               <td>
-                <strong>{order.id}</strong>
+                <strong>
+                  <Link
+                    href={`/kelola-pesanan/${encodeURIComponent(order.id)}`}
+                    style={{ color: "#1b22a7", textDecoration: "underline" }}
+                  >
+                    {order.id}
+                  </Link>
+                </strong>
                 <small>{new Date(order.createdAt).toLocaleDateString("id-ID")}</small>
               </td>
               <td>
