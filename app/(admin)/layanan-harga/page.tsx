@@ -365,14 +365,12 @@ export default function LayananHarga() {
 
       {modalMode && (
         <div className="om-overlay om-overlay--open" onClick={() => setModalMode(null)}>
-          <div className="om-card" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+          <div className="om-card om-card--open" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <div className="om-header">
-              <div className="om-header-left">
-                <span className="om-header-icon"><ReceiptText size={20} /></span>
-                <div>
-                  <h2>{modalMode === "edit" ? "Edit Layanan" : "Tambah Layanan Baru"}</h2>
-                  <p>Sinkron langsung ke database &amp; aplikasi pelanggan</p>
-                </div>
+              <div className="om-header-icon"><ReceiptText size={20} /></div>
+              <div className="om-header-copy">
+                <h2>{modalMode === "edit" ? "Edit Layanan" : "Tambah Layanan Baru"}</h2>
+                <p>Sinkron langsung ke database &amp; aplikasi pelanggan</p>
               </div>
               <button type="button" className="om-close" onClick={() => setModalMode(null)} aria-label="Tutup modal">
                 <X size={18} />

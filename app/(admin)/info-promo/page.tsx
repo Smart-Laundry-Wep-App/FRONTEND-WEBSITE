@@ -10,7 +10,7 @@ import {
   EmptyTable,
   Pagination,
 } from "@/components/UI";
-import { FileDown, Plus, Pencil, Trash2, X, Percent } from "lucide-react";
+import { FileDown, Plus, Pencil, Trash2, X, Percent, ChevronDown } from "lucide-react";
 import api from "@/lib/api";
 
 const PROMO_PILLS = ["Semua", "Aktif", "Non Aktif"];
@@ -359,14 +359,12 @@ export default function InfoPromo() {
 
       {modalMode && (
         <div className="om-overlay om-overlay--open" onClick={() => setModalMode(null)}>
-          <div className="om-card" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+          <div className="om-card om-card--open" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <div className="om-header">
-              <div className="om-header-left">
-                <span className="om-header-icon"><Percent size={20} /></span>
-                <div>
-                  <h2>{modalMode === "edit" ? "Edit Promo" : "Buat Promo Baru"}</h2>
-                  <p>Kupon diskon akan tersinkronisasi dengan aplikasi mobile</p>
-                </div>
+              <div className="om-header-icon"><Percent size={20} /></div>
+              <div className="om-header-copy">
+                <h2>{modalMode === "edit" ? "Edit Promo" : "Buat Promo Baru"}</h2>
+                <p>Kupon diskon akan tersinkronisasi dengan aplikasi mobile</p>
               </div>
               <button type="button" className="om-close" onClick={() => setModalMode(null)} aria-label="Tutup modal">
                 <X size={18} />
@@ -395,6 +393,7 @@ export default function InfoPromo() {
                       <option value="percentage">Persentase (%)</option>
                       <option value="fixed">Potongan Tetap (Rp)</option>
                     </select>
+                    <span className="om-select-arrow"><ChevronDown size={16} /></span>
                   </div>
                 </div>
                 <div className="om-field">
@@ -432,6 +431,7 @@ export default function InfoPromo() {
                       <option value="true">Aktif</option>
                       <option value="false">Non Aktif</option>
                     </select>
+                    <span className="om-select-arrow"><ChevronDown size={16} /></span>
                   </div>
                 </div>
               </div>
