@@ -230,6 +230,21 @@ function formatRupiah(amount: number) {
   }).format(amount);
 }
 
+function getPaymentStatusPillClass(status: string): string {
+  switch (String(status || "").trim().toLowerCase()) {
+    case "lunas":
+      return "order-row-status--delivery";
+    case "menunggu konfirmasi":
+    case "menunggu pembayaran":
+      return "order-row-status--ready";
+    case "gagal":
+      return "order-row-status--washing";
+    case "belum bayar":
+    default:
+      return "order-row-status--pending";
+  }
+}
+
 const PAYMENT_PILLS = ["Semua", "Belum Bayar", "Menunggu Konfirmasi", "Lunas", "Gagal"];
 
 export default function Pembayaran() {
@@ -244,7 +259,6 @@ export default function Pembayaran() {
   });
   const [search, setSearch] = useState("");
   const [selectedPill, setSelectedPill] = useState("Semua");
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [dateRange, setDateRange] = useState<{ start: Date | null; end: Date | null }>({
     start: null,
     end: null,
@@ -297,28 +311,15 @@ export default function Pembayaran() {
     }
   }
 
-  async function handleDeleteSelected() {
+  async function handleDeletePayment(payment: PaymentItem) {
     setActionError("");
-    if (selectedIds.length === 0) {
-      setActionError("Centang minimal satu data transaksi pada tabel untuk dihapus.");
-      return;
-    }
-    if (!window.confirm(`Hapus ${selectedIds.length} data pembayaran terpilih?`)) return;
+    if (!window.confirm(`Hapus data pembayaran ${payment.id} (${payment.orderId})?`)) return;
     try {
-      for (const id of selectedIds) {
-        await api.delete(`/payments/${encodeURIComponent(id)}`);
-      }
-      setSelectedIds([]);
+      await api.delete(`/payments/${encodeURIComponent(payment.id)}`);
       await loadPayments();
     } catch (err: any) {
       setActionError(err?.message || "Gagal menghapus data pembayaran.");
     }
-  }
-
-  function toggleSelect(id: string) {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
   }
 
   const filteredPayments = payments.filter((payment) => {
@@ -345,16 +346,7 @@ export default function Pembayaran() {
       />
 
       <section className="content">
-        <div className="payment-top">
-          <SearchBox
-            placeholder="Cari No Pembayaran, Nama Pelanggan..."
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
-
+        <div className="payment-stats-row">
           <StatCard
             label="MENUNGGU PELUNASAN"
             value={stats.formattedPending}
@@ -363,63 +355,67 @@ export default function Pembayaran() {
           />
 
           <StatCard
-            label="TOTAL LUNAS"
+            label="LUNAS HARI INI"
             value={stats.formattedRevenue}
             note={`${stats.paidCount} Order`}
             icon="hand"
           />
         </div>
 
-        <div className="payment-controls">
-          <Pills
-            items={PAYMENT_PILLS}
-            active={PAYMENT_PILLS.indexOf(selectedPill)}
-            onChange={(index) => {
-              setSelectedPill(PAYMENT_PILLS[index]);
+        <div className="payment-search-row">
+          <SearchBox
+            placeholder="Cari No Pembayaran, Nama Pelanggan"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
               setPage(1);
             }}
           />
 
-          <div className="button-group">
+          <div className="payment-calendar-anchor" ref={calendarAnchorRef}>
             <button
-              className="danger-button"
               type="button"
-              onClick={handleDeleteSelected}
+              className="secondary-button payment-filter-btn"
+              onClick={() => setCalendarOpen((open) => !open)}
+              aria-expanded={calendarOpen}
+              aria-haspopup="dialog"
             >
-              <Trash2 size={19} />
-              Delete{selectedIds.length > 0 ? ` (${selectedIds.length})` : ""}
+              <CalendarDays size={18} />
+              {dateRange.start
+                ? `${formatDate(dateRange.start)} - ${formatDate(dateRange.end || dateRange.start)}`
+                : "Filter Tanggal"}
             </button>
-
-            <div className="payment-calendar-anchor" ref={calendarAnchorRef}>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setCalendarOpen((open) => !open)}
-                aria-expanded={calendarOpen}
-                aria-haspopup="dialog"
-              >
-                <CalendarDays size={20} />
-                {dateRange.start
-                  ? `${formatDate(dateRange.start)} - ${formatDate(dateRange.end || dateRange.start)}`
-                  : "Filter Tanggal"}
-              </button>
-              {calendarOpen && (
-                <PaymentCalendar
-                  anchorRef={calendarAnchorRef}
-                  initialStart={dateRange.start}
-                  initialEnd={dateRange.end}
-                  onApply={(start, end) => {
-                    const nextRange = { start, end };
-                    setDateRange(nextRange);
-                    setPage(1);
-                    loadPayments(nextRange);
-                  }}
-                  onClose={() => setCalendarOpen(false)}
-                />
-              )}
-            </div>
+            {calendarOpen && (
+              <PaymentCalendar
+                anchorRef={calendarAnchorRef}
+                initialStart={dateRange.start}
+                initialEnd={dateRange.end}
+                onApply={(start, end) => {
+                  const nextRange = { start, end };
+                  setDateRange(nextRange);
+                  setPage(1);
+                  loadPayments(nextRange);
+                }}
+                onClose={() => setCalendarOpen(false)}
+              />
+            )}
           </div>
         </div>
+
+        <Pills
+          items={[
+            `Semua (${payments.length})`,
+            ...PAYMENT_PILLS.slice(1).map(
+              (pill) =>
+                `${pill} (${payments.filter((item) => item.status.toLowerCase() === pill.toLowerCase()).length})`
+            ),
+          ]}
+          active={Math.max(0, PAYMENT_PILLS.indexOf(selectedPill))}
+          onChange={(index) => {
+            setSelectedPill(PAYMENT_PILLS[index]);
+            setPage(1);
+          }}
+        />
 
         {actionError && (
           <p className="order-error" role="alert" style={{ marginBottom: "12px" }}>
@@ -429,26 +425,18 @@ export default function Pembayaran() {
 
         <EmptyTable
           headers={[
-            "PILIH",
             "NO. ORDER",
             "PELANGGAN",
             "TOTAL",
             "STATUS",
             "PEMBAYARAN",
+            "AKSI",
           ]}
           rows={0}
         >
           {visiblePayments.length > 0 ? (
             visiblePayments.map((p) => (
               <tr key={p.id}>
-                <td>
-                  <input
-                    type="checkbox"
-                    aria-label={`Pilih pembayaran ${p.id}`}
-                    checked={selectedIds.includes(p.id)}
-                    onChange={() => toggleSelect(p.id)}
-                  />
-                </td>
                 <td>
                   <strong>{p.orderId}</strong>
                   <small>{p.paidAt ? new Date(p.paidAt).toLocaleString("id-ID") : "Menunggu konfirmasi"}</small>
@@ -462,7 +450,7 @@ export default function Pembayaran() {
                 </td>
                 <td>
                   <select
-                    className="order-row-status"
+                    className={`order-row-status ${getPaymentStatusPillClass(p.status)}`}
                     aria-label={`Status pembayaran ${p.id}`}
                     value={p.status}
                     onChange={(e) => handleStatusChange(p.id, e.target.value)}
@@ -475,6 +463,17 @@ export default function Pembayaran() {
                 <td>
                   <strong>{p.method}</strong>
                   <small>{p.id}</small>
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className="order-delete-btn"
+                    onClick={() => handleDeletePayment(p)}
+                    aria-label={`Hapus pembayaran ${p.id}`}
+                  >
+                    <Trash2 size={14} strokeWidth={2} />
+                    <span>Delete</span>
+                  </button>
                 </td>
               </tr>
             ))
