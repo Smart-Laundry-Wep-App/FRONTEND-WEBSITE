@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useRef, type FormEvent } from "react";
 import Link from "next/link";
-import { X, User, Phone, WashingMachine, Scale, Coins, CheckCircle2, AlertCircle, Plus, ClipboardList, ChevronDown } from "lucide-react";
+import { X, User, Phone, WashingMachine, Scale, Coins, CheckCircle2, AlertCircle, Plus, ClipboardList, ChevronDown, Trash2 } from "lucide-react";
 import Header from "@/components/Header";
 import {
   SearchBox,
@@ -38,6 +38,21 @@ interface LaundryOrder {
   paymentStatus?: string;
   weighing_method?: string;
   createdAt: string;
+}
+
+function getStatusPillClass(status: string): string {
+  switch (status) {
+    case "Siap Diambil":
+      return "order-row-status--ready";
+    case "Diantar":
+      return "order-row-status--delivery";
+    case "Selesai":
+      return "order-row-status--done";
+    case "Dibatalkan":
+      return "order-row-status--cancelled";
+    default:
+      return "order-row-status--washing";
+  }
 }
 
 function formatRupiah(amount: number) {
@@ -658,7 +673,7 @@ export default function KelolaPesanan() {
         />
 
         <EmptyTable
-          headers={["ID PELANGGAN", "PELANGGAN", "LAYANAN STATUS", "STATUS"]}
+          headers={["ID. PELANGGAN", "PELANGGAN", "LAYANAN STATUS", "STATUS", "AKSI"]}
           rows={0}
         >
           {visibleOrders.length ? visibleOrders.map((order) => (
@@ -667,7 +682,7 @@ export default function KelolaPesanan() {
                 <strong>
                   <Link
                     href={`/kelola-pesanan/${encodeURIComponent(order.id)}`}
-                    style={{ color: "#1b22a7", textDecoration: "underline" }}
+                    className="order-id-link"
                   >
                     {order.id}
                   </Link>
@@ -692,40 +707,16 @@ export default function KelolaPesanan() {
                   {" · "}
                   <button
                     type="button"
+                    className="order-weight-btn"
                     onClick={() => openWeightModal(order)}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      color: "#1b22a7",
-                      textDecoration: "underline",
-                      cursor: "pointer",
-                      padding: 0,
-                      fontSize: "inherit",
-                    }}
                   >
                     Ubah Berat
-                  </button>
-                  {" · "}
-                  <button
-                    type="button"
-                    onClick={() => deleteOrder(order)}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      color: "#dc2626",
-                      textDecoration: "underline",
-                      cursor: "pointer",
-                      padding: 0,
-                      fontSize: "inherit",
-                    }}
-                  >
-                    Hapus
                   </button>
                 </small>
               </td>
               <td>
                 <select
-                  className="order-row-status"
+                  className={`order-row-status ${getStatusPillClass(order.status)}`}
                   aria-label={`Status pesanan ${order.id}`}
                   value={order.status}
                   onChange={(event) => updateStatus(order.id, event.target.value)}
@@ -735,10 +726,21 @@ export default function KelolaPesanan() {
                   ))}
                 </select>
               </td>
+              <td>
+                <button
+                  type="button"
+                  className="order-delete-btn"
+                  onClick={() => deleteOrder(order)}
+                  aria-label={`Hapus pesanan ${order.id}`}
+                >
+                  <Trash2 size={14} strokeWidth={2} />
+                  <span>Delete</span>
+                </button>
+              </td>
             </tr>
           )) : (
             <tr>
-              <td className="order-empty" colSpan={4}>
+              <td className="order-empty" colSpan={5}>
                 {orders.length
                   ? "Tidak ada pesanan yang cocok."
                   : "Belum ada pesanan. Klik \u201cTambah Pesanan\u201d untuk mulai mencatat."}

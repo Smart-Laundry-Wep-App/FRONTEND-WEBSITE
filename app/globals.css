@@ -3988,3 +3988,121 @@ thead tr {
   stroke: currentColor;
 }
 
+/* ================================
+   KELOLA PESANAN - STATUS PILL & AKSI
+================================ */
+.order-id-link {
+  color: #1e293b;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.order-id-link:hover {
+  color: #1b22a7;
+  text-decoration: underline;
+}
+
+.order-weight-btn {
+  background: none;
+  border: none;
+  color: #1e293b;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+  font-size: inherit;
+}
+
+.order-weight-btn:hover {
+  color: #1b22a7;
+  text-decoration: underline;
+}
+
+.order-row-status {
+  min-width: 112px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  outline: none;
+  transition: filter 0.15s ease, box-shadow 0.15s ease;
+}
+
+.order-row-status:hover {
+  filter: brightness(0.97);
+}
+
+.order-row-status--washing {
+  background: #fde8e8;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+.order-row-status--ready {
+  background: #ffedd5;
+  color: #d97706;
+  border: 1px solid #fed7aa;
+}
+
+.order-row-status--delivery {
+  background: #dcfce7;
+  color: #16a34a;
+  border: 1px solid #bbf7d0;
+}
+
+.order-row-status--done {
+  background: #dbeafe;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.order-row-status--cancelled {
+  background: #f1f5f9;
+  color: #64748b;
+  border: 1px solid #cbd5e1;
+}
+
+.order-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 102px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 7px;
+  border: 1.5px solid #ef4444;
+  background: #ffffff;
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.order-delete-btn:hover {
+  background: #fef2f2;
+}
+
+.order-delete-btn:active {
+  transform: scale(0.98);
+}
+
+.order-error {
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+
+.order-empty {
+  text-align: center !important;
+  color: #64748b;
+  padding: 28px 16px !important;
+}
+
