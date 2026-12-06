@@ -41,17 +41,28 @@ interface LaundryOrder {
 }
 
 function getStatusPillClass(status: string): string {
-  switch (status) {
-    case "Siap Diambil":
+  switch (String(status || "").trim().toLowerCase()) {
+    case "pending":
+    case "menunggu":
+      return "order-row-status--pending";
+    case "diterima":
+      return "order-row-status--received";
+    case "dicuci":
+    case "sedang cuci":
+      return "order-row-status--washing";
+    case "disetrika":
+      return "order-row-status--ironing";
+    case "siap diambil":
       return "order-row-status--ready";
-    case "Diantar":
+    case "diantar":
+    case "pengantaran":
       return "order-row-status--delivery";
-    case "Selesai":
+    case "selesai":
       return "order-row-status--done";
-    case "Dibatalkan":
+    case "dibatalkan":
       return "order-row-status--cancelled";
     default:
-      return "order-row-status--washing";
+      return "order-row-status--pending";
   }
 }
 
@@ -582,7 +593,11 @@ export default function KelolaPesanan() {
       const res = await api.patch(`/orders/${encodeURIComponent(id)}/status`, { status });
       if (res?.data) {
         setOrders((current) =>
-          current.map((order) => (order.id === id ? res.data : order)),
+          current.map((order) =>
+            order.id === id
+              ? { ...order, ...res.data, status: res.data.status || status }
+              : order
+          ),
         );
       }
       setStorageError("");
