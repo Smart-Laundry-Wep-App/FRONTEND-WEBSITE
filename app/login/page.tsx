@@ -208,7 +208,7 @@ export default function Login() {
             borderRadius: "6px",
           }}
         >
-          Akun Super Admin: <strong>admin@scalaundry.id</strong> / <strong>admin123</strong>
+          Masuk menggunakan akun Super Admin yang terdaftar di database sistem.
         </div>
       </form>
     </main>

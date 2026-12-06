@@ -140,7 +140,10 @@ export async function apiRequest<T = any>(
         window.location.assign("/login");
       }
       const errorMessage =
-        result?.message || `HTTP Error ${response.status}: ${response.statusText}`;
+        result?.message ||
+        (response.status === 404 || response.status === 502 || response.status === 504
+          ? "Endpoint API Backend belum terhubung atau server backend sedang nonaktif. Pastikan BACKEND_INTERNAL_URL sudah diatur."
+          : `HTTP Error ${response.status}: ${response.statusText}`);
       const error: any = new Error(errorMessage);
       error.status = response.status;
       error.data = result;
