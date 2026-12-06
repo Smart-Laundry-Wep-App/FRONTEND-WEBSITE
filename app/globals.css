@@ -1551,13 +1551,49 @@ td:first-child {
   border: 1px solid #cfd3da;
   border-radius: 8px;
   overflow: hidden;
-  background:
-    repeating-linear-gradient(
-      to bottom,
-      transparent 0,
-      transparent 33px,
-      #edf0f5 34px
-    );
+  background: #ffffff;
+}
+
+.chart-dot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.chart-dot:hover,
+.chart-dot:focus-visible {
+  transform: translate(-50%, -50%) scale(1.35);
+  outline: none;
+}
+
+.chart-dot--up {
+  background: #438500;
+  box-shadow: 0 0 0 2px rgba(67, 133, 0, 0.16);
+}
+
+.chart-dot--dip {
+  background: #fb923c;
+  box-shadow: 0 0 0 2px rgba(251, 146, 60, 0.22);
+}
+
+.chart-tooltip {
+  position: absolute;
+  transform: translate(-50%, -135%);
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 11px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 5;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
 }
 
 .chart-svg-wrap svg {

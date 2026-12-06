@@ -207,6 +207,30 @@ interface ChartPoint {
   orders: number;
 }
 
+function buildSmoothCurvePath(points: { x: number; y: number }[]): string {
+  if (points.length === 0) return "";
+  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+
+  const d: string[] = [`M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[Math.max(0, i - 1)];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[Math.min(points.length - 1, i + 2)];
+
+    const tension = 0.22;
+    const cp1x = p1.x + (p2.x - p0.x) * tension;
+    const cp1y = Math.max(12, Math.min(142, p1.y + (p2.y - p0.y) * tension));
+    const cp2x = p2.x - (p3.x - p1.x) * tension;
+    const cp2y = Math.max(12, Math.min(142, p2.y - (p3.y - p1.y) * tension));
+
+    d.push(
+      `C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`
+    );
+  }
+  return d.join(" ");
+}
+
 function formatRupiah(amount: number) {
   return new Intl.NumberFormat("id-ID", {
     style: "currency",
@@ -223,7 +247,7 @@ export default function RiwayatTransaksi() {
   const closeCalendar = useCallback(() => setCalOpen(false), []);
   const [transactions, setTransactions] = useState<TransactionRow[]>([]);
   const [chartPoints, setChartPoints] = useState<ChartPoint[]>([]);
-  const [svgPath, setSvgPath] = useState("M70 145 L190 145 L310 145 L430 145 L550 145 L670 145 L770 145");
+  const [hoveredPoint, setHoveredPoint] = useState<ChartPoint | null>(null);
   const [dateRange, setDateRange] = useState<{ start: Date | null; end: Date | null }>({ start: null, end: null });
   const [search, setSearch] = useState("");
   const [selectedPill, setSelectedPill] = useState("Semua");
@@ -244,9 +268,6 @@ export default function RiwayatTransaksi() {
         if (mounted && chartRes?.data) {
           if (Array.isArray(chartRes.data.points)) {
             setChartPoints(chartRes.data.points);
-          }
-          if (typeof chartRes.data.svgPath === "string") {
-            setSvgPath(chartRes.data.svgPath);
           }
         }
       } catch (err) {
@@ -295,8 +316,20 @@ export default function RiwayatTransaksi() {
   );
 
   const visibleTransactions = filteredTransactions.slice((page - 1) * perPage, page * perPage);
-  const firstX = chartPoints[0]?.x ?? 70;
-  const lastX = chartPoints[chartPoints.length - 1]?.x ?? 770;
+
+  // Bangun titik kurva halus membentang penuh (34..786 pada viewBox 820x155)
+  const displayPoints: ChartPoint[] = (() => {
+    if (chartPoints.length === 0) return [];
+    const maxVal = Math.max(...chartPoints.map((p) => Number(p.value) || 0), 1);
+    const total = chartPoints.length;
+    return chartPoints.map((pt, idx) => {
+      const x = total === 1 ? 410 : 34 + (idx / (total - 1)) * (786 - 34);
+      const ratio = (Number(pt.value) || 0) / maxVal;
+      const y = Number((132 - ratio * 108).toFixed(2));
+      return { ...pt, x, y };
+    });
+  })();
+  const smoothCurvePath = buildSmoothCurvePath(displayPoints);
 
   function handleDownload() {
     const headers = ["Tanggal", "No Transaksi", "No Order", "Pelanggan", "Telepon", "Metode", "Total", "Status"];
@@ -382,31 +415,51 @@ export default function RiwayatTransaksi() {
             </div>
             <div className="chart-svg-wrap">
               <svg viewBox="0 0 820 155" preserveAspectRatio="none">
-                <g>
-                  <path
-                    d={`${svgPath} L${lastX} 155 L${firstX} 155 Z`}
-                    fill="rgba(70, 100, 232, 0.1)"
-                  />
+                {smoothCurvePath && (
                   <path
                     className="chart-line"
-                    d={svgPath}
+                    d={smoothCurvePath}
                     fill="none"
                     stroke="#2531b6"
-                    strokeWidth="1.2"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    vectorEffect="non-scaling-stroke"
                     pathLength="1"
                   />
-                  {chartPoints.map((pt) => (
-                    <circle
-                      key={pt.day}
-                      className="chart-point"
-                      cx={pt.x}
-                      cy={pt.y}
-                      r="3.5"
-                      fill={pt.value > 0 ? "#4d9d00" : "#94a3b8"}
-                    />
-                  ))}
-                </g>
+                )}
               </svg>
+              {displayPoints.map((pt, idx) => {
+                const prevVal = idx > 0 ? displayPoints[idx - 1].value : pt.value;
+                const isDip = pt.value <= 0 || (idx > 0 && pt.value < prevVal);
+                return (
+                  <button
+                    key={pt.day}
+                    type="button"
+                    className={`chart-dot ${isDip ? "chart-dot--dip" : "chart-dot--up"}`}
+                    style={{
+                      left: `${(pt.x / 820) * 100}%`,
+                      top: `${(pt.y / 155) * 100}%`,
+                    }}
+                    aria-label={`${pt.day}: ${formatRupiah(pt.value)} (${pt.orders} transaksi)`}
+                    onMouseEnter={() => setHoveredPoint(pt)}
+                    onMouseLeave={() => setHoveredPoint(null)}
+                    onFocus={() => setHoveredPoint(pt)}
+                    onBlur={() => setHoveredPoint(null)}
+                  />
+                );
+              })}
+              {hoveredPoint && (
+                <div
+                  className="chart-tooltip"
+                  style={{
+                    left: `${Math.min(86, Math.max(14, (hoveredPoint.x / 820) * 100))}%`,
+                    top: `${Math.max(18, (hoveredPoint.y / 155) * 100)}%`,
+                  }}
+                >
+                  <strong>{hoveredPoint.day}</strong> · {formatRupiah(hoveredPoint.value)} ({hoveredPoint.orders} order)
+                </div>
+              )}
             </div>
           </div>
         </div>
