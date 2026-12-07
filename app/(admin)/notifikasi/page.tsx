@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Header from "@/components/Header";
-import { SearchBox, PrimaryButton, EmptyTable, Pagination } from "@/components/UI";
+import { SearchBox, PrimaryButton, Pills, EmptyTable, Pagination } from "@/components/UI";
 import { Plus, X, Send, Bell, CheckSquare, Square } from "lucide-react";
 import api from "@/lib/api";
 
@@ -28,6 +28,7 @@ export default function Notifikasi() {
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
   const [orders, setOrders] = useState<OrderOption[]>([]);
   const [search, setSearch] = useState("");
+  const [selectedPill, setSelectedPill] = useState("Semua");
   const [page, setPage] = useState(1);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [sendMode, setSendMode] = useState<"orders" | "all">("orders");
@@ -111,7 +112,19 @@ export default function Notifikasi() {
     }
   }
 
+  const notifPillOptions = ["Semua", "Terkirim", "Gagal"];
+  const notifPillItems = notifPillOptions.map((pill) => {
+    const count =
+      pill === "Semua"
+        ? notifications.length
+        : notifications.filter((item) => String(item.status || "").toLowerCase() === pill.toLowerCase()).length;
+    return `${pill} (${count})`;
+  });
+
   const filtered = notifications.filter((item) => {
+    if (selectedPill !== "Semua" && String(item.status || "").toLowerCase() !== selectedPill.toLowerCase()) {
+      return false;
+    }
     const q = search.trim().toLowerCase();
     return (
       !q ||
@@ -191,6 +204,15 @@ export default function Notifikasi() {
             Kirim Notifikasi
           </PrimaryButton>
         </div>
+
+        <Pills
+          items={notifPillItems}
+          active={notifPillOptions.indexOf(selectedPill)}
+          onChange={(index) => {
+            setSelectedPill(notifPillOptions[index]);
+            setPage(1);
+          }}
+        />
 
         <EmptyTable headers={["JUDUL & ORDER ID", "PESAN NOTIFIKASI", "TANGGAL", "STATUS"]} rows={0}>
           {visibleNotifications.length > 0 ? (

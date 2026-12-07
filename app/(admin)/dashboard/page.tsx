@@ -24,6 +24,19 @@ function formatRupiah(amount: number) {
   }).format(amount);
 }
 
+function matchesDashboardFilter(order: any, filter: string): boolean {
+  const st = String(order?.status || "").trim().toLowerCase();
+  const f = filter.trim().toLowerCase();
+  if (f === "semua") return true;
+  if (f === "pending") {
+    return st === "pending" || st === "antrean" || st === "menunggu" || st === "konfirmasi";
+  }
+  if (f === "dicuci") return st === "dicuci" || st === "sedang cuci";
+  if (f === "disetrika") return st === "disetrika" || st === "pengeringan";
+  if (f === "diantar") return st === "diantar" || st === "pengantaran" || st === "antaran";
+  return st === f;
+}
+
 export default function Dashboard() {
   const [selectedFilter, setSelectedFilter] = useState("Semua");
   const [page, setPage] = useState(1);
@@ -48,17 +61,23 @@ export default function Dashboard() {
       }
     }
     loadDashboard();
+    const intervalId = window.setInterval(loadDashboard, 10000);
     return () => {
       mounted = false;
+      window.clearInterval(intervalId);
     };
   }, []);
 
   const filteredOrders = useMemo(() => {
-    if (selectedFilter === "Semua") return orders;
-    return orders.filter(
-      (order) => String(order.status || "").toLowerCase() === selectedFilter.toLowerCase(),
-    );
+    return orders.filter((order) => matchesDashboardFilter(order, selectedFilter));
   }, [orders, selectedFilter]);
+
+  const pillItems = useMemo(() => {
+    return PILL_OPTIONS.map((filter) => {
+      const count = orders.filter((order) => matchesDashboardFilter(order, filter)).length;
+      return `${filter} (${count})`;
+    });
+  }, [orders]);
 
   const currentOrders = filteredOrders.slice((page - 1) * perPage, page * perPage);
 
@@ -120,7 +139,7 @@ export default function Dashboard() {
         </div>
 
         <Pills
-          items={PILL_OPTIONS}
+          items={pillItems}
           active={PILL_OPTIONS.indexOf(selectedFilter)}
           onChange={(index) => {
             setSelectedFilter(PILL_OPTIONS[index]);

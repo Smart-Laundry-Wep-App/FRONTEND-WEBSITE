@@ -209,21 +209,54 @@ interface ChartPoint {
 
 function buildSmoothCurvePath(points: { x: number; y: number }[]): string {
   if (points.length === 0) return "";
-  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+  if (points.length === 1) return `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
+
+  // Monotone Cubic Hermite (Fritsch-Carlson) so the curve passes through all points
+  // without dipping below Rp 0 or overshooting peaks.
+  const n = points.length;
+  const slopes: number[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const dx = points[i + 1].x - points[i].x;
+    slopes.push(dx === 0 ? 0 : (points[i + 1].y - points[i].y) / dx);
+  }
+
+  const tangents: number[] = new Array(n).fill(0);
+  tangents[0] = slopes[0];
+  tangents[n - 1] = slopes[n - 2];
+
+  for (let i = 1; i < n - 1; i++) {
+    if (slopes[i - 1] * slopes[i] <= 0) {
+      tangents[i] = 0;
+    } else {
+      tangents[i] = (slopes[i - 1] + slopes[i]) / 2;
+    }
+  }
+
+  for (let i = 0; i < n - 1; i++) {
+    if (slopes[i] === 0) {
+      tangents[i] = 0;
+      tangents[i + 1] = 0;
+    } else {
+      const a = tangents[i] / slopes[i];
+      const b = tangents[i + 1] / slopes[i];
+      const s = Math.hypot(a, b);
+      if (s > 3) {
+        const t = 3 / s;
+        tangents[i] = t * a * slopes[i];
+        tangents[i + 1] = t * b * slopes[i];
+      }
+    }
+  }
 
   const d: string[] = [`M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`];
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[Math.max(0, i - 1)];
+  for (let i = 0; i < n - 1; i++) {
     const p1 = points[i];
     const p2 = points[i + 1];
-    const p3 = points[Math.min(points.length - 1, i + 2)];
-
-    const tension = 0.22;
-    const cp1x = p1.x + (p2.x - p0.x) * tension;
-    const cp1y = Math.max(12, Math.min(142, p1.y + (p2.y - p0.y) * tension));
-    const cp2x = p2.x - (p3.x - p1.x) * tension;
-    const cp2y = Math.max(12, Math.min(142, p2.y - (p3.y - p1.y) * tension));
-
+    const dx = (p2.x - p1.x) / 3;
+    const cp1x = p1.x + dx;
+    const cp1y = Math.max(18, Math.min(132, p1.y + tangents[i] * dx));
+    const cp2x = p2.x - dx;
+    const cp2y = Math.max(18, Math.min(132, p2.y - tangents[i + 1] * dx));
     d.push(
       `C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`
     );
@@ -330,6 +363,18 @@ export default function RiwayatTransaksi() {
     });
   })();
   const smoothCurvePath = buildSmoothCurvePath(displayPoints);
+  const smoothAreaPath =
+    displayPoints.length >= 2
+      ? `${smoothCurvePath} L ${displayPoints[displayPoints.length - 1].x.toFixed(2)} 138 L ${displayPoints[0].x.toFixed(2)} 138 Z`
+      : "";
+  const chartPeak = displayPoints.reduce((m, p) => Math.max(m, Number(p.value) || 0), 0);
+  const txPillItems = TX_PILLS.map((pill) => {
+    const count =
+      pill === "Semua"
+        ? transactions.length
+        : transactions.filter((t) => t.paymentStatus.toLowerCase() === pill.toLowerCase()).length;
+    return `${pill} (${count})`;
+  });
 
   function handleDownload() {
     const headers = ["Tanggal", "No Transaksi", "No Order", "Pelanggan", "Telepon", "Metode", "Total", "Status"];
@@ -404,60 +449,117 @@ export default function RiwayatTransaksi() {
         <div className="chart-card">
           <div className="chart-card-header">
             <div className="chart-label">TOTAL OMSET / PENDAPATAN</div>
-            <span className="chart-badge">Grafik Arus Kas</span>
+            <div className="chart-header-badges">
+              {chartPeak > 0 && (
+                <span className="chart-peak-badge">Puncak: {formatRupiah(chartPeak)}</span>
+              )}
+              <span className="chart-badge">Grafik Arus Kas</span>
+            </div>
           </div>
           <div className="chart">
             <div className="chart-y">
-              <span>Tinggi</span>
-              <span>Sedang</span>
-              <span>Rendah</span>
+              <span>{chartPeak > 0 ? formatRupiah(chartPeak) : "Tinggi"}</span>
+              <span>{chartPeak > 0 ? formatRupiah(Math.round(chartPeak * 0.66)) : "Sedang"}</span>
+              <span>{chartPeak > 0 ? formatRupiah(Math.round(chartPeak * 0.33)) : "Rendah"}</span>
               <span>Rp 0</span>
             </div>
-            <div className="chart-svg-wrap">
-              <svg viewBox="0 0 820 155" preserveAspectRatio="none">
-                {smoothCurvePath && (
-                  <path
-                    className="chart-line"
-                    d={smoothCurvePath}
-                    fill="none"
-                    stroke="#2531b6"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    vectorEffect="non-scaling-stroke"
-                    pathLength="1"
-                  />
-                )}
-              </svg>
-              {displayPoints.map((pt, idx) => {
-                const prevVal = idx > 0 ? displayPoints[idx - 1].value : pt.value;
-                const isDip = pt.value <= 0 || (idx > 0 && pt.value < prevVal);
-                return (
-                  <button
-                    key={pt.day}
-                    type="button"
-                    className={`chart-dot ${isDip ? "chart-dot--dip" : "chart-dot--up"}`}
+            <div className="chart-plot-col">
+              <div className="chart-svg-wrap">
+                <svg viewBox="0 0 820 155" preserveAspectRatio="none">
+                  <defs>
+                    <linearGradient id="txAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="rgba(37, 49, 182, 0.16)" />
+                      <stop offset="100%" stopColor="rgba(37, 49, 182, 0.0)" />
+                    </linearGradient>
+                  </defs>
+                  {/* Horizontal reference gridlines */}
+                  {[24, 60, 96, 132].map((gy) => (
+                    <line
+                      key={gy}
+                      x1="16"
+                      y1={gy}
+                      x2="804"
+                      y2={gy}
+                      stroke={gy === 132 ? "#dbe3f0" : "#edf1f7"}
+                      strokeWidth="1"
+                      strokeDasharray={gy === 132 ? undefined : "4 4"}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
+                  {hoveredPoint && (
+                    <line
+                      x1={hoveredPoint.x}
+                      y1="16"
+                      x2={hoveredPoint.x}
+                      y2="138"
+                      stroke="rgba(37, 49, 182, 0.25)"
+                      strokeWidth="1"
+                      strokeDasharray="3 3"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  )}
+                  {smoothAreaPath && (
+                    <path
+                      className="chart-area-reveal"
+                      d={smoothAreaPath}
+                      fill="url(#txAreaGrad)"
+                    />
+                  )}
+                  {smoothCurvePath && (
+                    <path
+                      className="chart-line"
+                      d={smoothCurvePath}
+                      fill="none"
+                      stroke="#2531b6"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  )}
+                </svg>
+                {displayPoints.map((pt, idx) => {
+                  const prevVal = idx > 0 ? displayPoints[idx - 1].value : pt.value;
+                  const isDip = pt.value <= 0 || (idx > 0 && pt.value < prevVal);
+                  return (
+                    <button
+                      key={pt.day}
+                      type="button"
+                      className={`chart-dot ${isDip ? "chart-dot--dip" : "chart-dot--up"}`}
+                      style={{
+                        left: `${(pt.x / 820) * 100}%`,
+                        top: `${(pt.y / 155) * 100}%`,
+                      }}
+                      aria-label={`${pt.day}: ${formatRupiah(pt.value)} (${pt.orders} transaksi)`}
+                      onMouseEnter={() => setHoveredPoint(pt)}
+                      onMouseLeave={() => setHoveredPoint(null)}
+                      onFocus={() => setHoveredPoint(pt)}
+                      onBlur={() => setHoveredPoint(null)}
+                    />
+                  );
+                })}
+                {hoveredPoint && (
+                  <div
+                    className="chart-tooltip"
                     style={{
-                      left: `${(pt.x / 820) * 100}%`,
-                      top: `${(pt.y / 155) * 100}%`,
+                      left: `${Math.min(86, Math.max(14, (hoveredPoint.x / 820) * 100))}%`,
+                      top: `${Math.max(22, (hoveredPoint.y / 155) * 100)}%`,
                     }}
-                    aria-label={`${pt.day}: ${formatRupiah(pt.value)} (${pt.orders} transaksi)`}
-                    onMouseEnter={() => setHoveredPoint(pt)}
-                    onMouseLeave={() => setHoveredPoint(null)}
-                    onFocus={() => setHoveredPoint(pt)}
-                    onBlur={() => setHoveredPoint(null)}
-                  />
-                );
-              })}
-              {hoveredPoint && (
-                <div
-                  className="chart-tooltip"
-                  style={{
-                    left: `${Math.min(86, Math.max(14, (hoveredPoint.x / 820) * 100))}%`,
-                    top: `${Math.max(18, (hoveredPoint.y / 155) * 100)}%`,
-                  }}
-                >
-                  <strong>{hoveredPoint.day}</strong> · {formatRupiah(hoveredPoint.value)} ({hoveredPoint.orders} order)
+                  >
+                    <strong>{hoveredPoint.day}</strong> · {formatRupiah(hoveredPoint.value)} ({hoveredPoint.orders} order)
+                  </div>
+                )}
+              </div>
+              {displayPoints.length > 0 && (
+                <div className="chart-x-labels">
+                  {displayPoints.map((pt) => (
+                    <span
+                      key={pt.day}
+                      style={{ left: `${(pt.x / 820) * 100}%` }}
+                    >
+                      {pt.day}
+                    </span>
+                  ))}
                 </div>
               )}
             </div>
@@ -465,7 +567,7 @@ export default function RiwayatTransaksi() {
         </div>
 
         <Pills
-          items={TX_PILLS}
+          items={txPillItems}
           active={TX_PILLS.indexOf(selectedPill)}
           onChange={(index) => {
             setSelectedPill(TX_PILLS[index]);
