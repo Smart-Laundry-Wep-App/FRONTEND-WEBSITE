@@ -7,6 +7,9 @@ const backendInternalUrl =
 
 const nextConfig = {
   reactStrictMode: true,
+  experimental: {
+    inlineCss: true,
+  },
   turbopack: {
     root: import.meta.dirname,
   },

@@ -84,7 +84,7 @@ export default function Header({ title, subtitle, hide = false }: HeaderProps) {
       }
     }
 
-    fetchRealtimeNotifications();
+    const initialTimer = window.setTimeout(fetchRealtimeNotifications, 60);
     const pollTimer = window.setInterval(fetchRealtimeNotifications, 5000);
     const onFocus = () => fetchRealtimeNotifications();
     const onOrderUpdate = () => fetchRealtimeNotifications();
@@ -94,6 +94,7 @@ export default function Header({ title, subtitle, hide = false }: HeaderProps) {
 
     return () => {
       mounted = false;
+      window.clearTimeout(initialTimer);
       window.clearInterval(pollTimer);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("sca:orders-updated", onOrderUpdate);

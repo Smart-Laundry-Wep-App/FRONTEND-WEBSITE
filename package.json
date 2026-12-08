@@ -24,5 +24,11 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "16.5.0",
     "typescript": "^5.9.3"
-  }
+  },
+  "browserslist": [
+    "chrome >= 100",
+    "edge >= 100",
+    "firefox >= 100",
+    "safari >= 15.4"
+  ]
 }

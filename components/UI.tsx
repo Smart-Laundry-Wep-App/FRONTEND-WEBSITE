@@ -98,8 +98,14 @@ interface SearchBoxProps { placeholder?: string; className?: string; value?: str
 export function SearchBox({ placeholder, className = "", value, onChange }: SearchBoxProps) {
   return (
     <div className={`search-box ${className}`}>
-      <Search size={22} />
-      <input placeholder={placeholder} value={value} onChange={onChange} />
+      <Search size={22} aria-hidden="true" />
+      <input
+        type="search"
+        placeholder={placeholder}
+        aria-label={placeholder || "Cari"}
+        value={value}
+        onChange={onChange}
+      />
     </div>
   );
 }
@@ -174,6 +180,7 @@ export function Pills({ items, active = 0, onChange, className = "" }: PillsProp
           type="button"
           key={item}
           className={i === selected ? "selected" : ""}
+          aria-pressed={i === selected}
           onClick={() => { setLocal(i); onChange?.(i); }}
         >
           {item}
@@ -193,11 +200,32 @@ export function Pagination({ total = 142, perPage = 5, page = 1, minPages = 3, o
     <div className="pagination-row">
       <span>Menampilkan {firstItem} - {lastItem} dari {total} pesanan</span>
       <div className="pagination">
-        <button type="button" onClick={() => onPageChange?.(Math.max(1, page - 1))}><ChevronLeft size={19} /></button>
+        <button
+          type="button"
+          aria-label="Halaman sebelumnya"
+          onClick={() => onPageChange?.(Math.max(1, page - 1))}
+        >
+          <ChevronLeft size={19} aria-hidden="true" />
+        </button>
         {Array.from({ length: Math.min(navigablePages, 3) }, (_, i) => i + 1).map(p => (
-          <button type="button" key={p} className={p === page ? "current" : ""} onClick={() => onPageChange?.(p)}>{p}</button>
+          <button
+            type="button"
+            key={p}
+            aria-label={`Halaman ${p}`}
+            aria-current={p === page ? "page" : undefined}
+            className={p === page ? "current" : ""}
+            onClick={() => onPageChange?.(p)}
+          >
+            {p}
+          </button>
         ))}
-        <button type="button" onClick={() => onPageChange?.(Math.min(navigablePages, page + 1))}><ChevronRight size={19} /></button>
+        <button
+          type="button"
+          aria-label="Halaman berikutnya"
+          onClick={() => onPageChange?.(Math.min(navigablePages, page + 1))}
+        >
+          <ChevronRight size={19} aria-hidden="true" />
+        </button>
       </div>
     </div>
   );

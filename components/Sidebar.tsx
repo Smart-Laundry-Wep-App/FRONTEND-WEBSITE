@@ -31,7 +31,7 @@ export default function Sidebar() {
         <Image src="/logo.png" alt="SCA Smart Laundry" width={55} height={55} priority />
         <span>SCA Smart Laundry</span>
       </Link>
-      <nav className="sidebar-nav">
+      <nav className="sidebar-nav" aria-label="Navigasi utama">
         {items.map(({ href, label, icon: Icon }) => (
           <Link key={href} href={href} className={`nav-item ${pathname === href ? "active" : ""}`}>
             <div className="nav-icon-container">

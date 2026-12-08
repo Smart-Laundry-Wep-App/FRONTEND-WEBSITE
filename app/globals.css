@@ -1,8 +1,6 @@
-@import url("https://fonts.googleapis.com/css2?family=Lexend+Exa:wght@400;500;600;700&family=Mukta+Mahee:wght@300;400;500;600;700&display=swap");
-
 :root {
-  --font-body: "Mukta Mahee";
-  --font-heading: "Lexend Exa";
+  --font-body: var(--font-mukta), system-ui, sans-serif;
+  --font-heading: var(--font-lexend), system-ui, sans-serif;
 
   --primary: #2f80ed;
   --primary-dark: #1f5fbf;
@@ -13,16 +11,16 @@
   --surface: #ffffff;
 
   --text-primary: #1f2937;
-  --text-secondary: #667085;
+  --text-secondary: #475467;
   --border: #e4e7ec;
 
   --success: #12b76a;
   --warning: #f79009;
   --danger: #f04438;
 
-  --blue: #4664e8;
+  --blue: #3650d6;
   --ink: #111a35;
-  --muted: #8ea0bd;
+  --muted: #526077;
   --bg: #f7f9fc;
   --line: #d9dde4;
   --white: #fff;
@@ -641,7 +639,7 @@ h6,
 
 .page-header p {
   margin: 3px 0 0;
-  color: #4163ed;
+  color: #2b47c9;
   font-size: 13px;
 }
 
@@ -707,7 +705,7 @@ h6,
   height: 19px;
   padding: 0 5px;
   border-radius: 999px;
-  background: #ef4444;
+  background: #dc2626;
   color: #ffffff;
   font-style: normal;
   font-size: 10.5px;
@@ -715,7 +713,7 @@ h6,
   line-height: 19px;
   text-align: center;
   border: 2px solid #ffffff;
-  box-shadow: 0 2px 6px rgba(239, 68, 68, 0.35);
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.35);
 }
 
 .header-notification-popover {
@@ -972,7 +970,6 @@ button:active, .primary-button:active, .secondary-button:active {
   padding: 1px 12px;
   font-size: 12px;
   font-weight: 600;
-  animation: badgePulse 2.5s ease-in-out infinite;
 }
 
 .dashboard-stats {
@@ -999,7 +996,7 @@ button:active, .primary-button:active, .secondary-button:active {
 
 .section-heading p {
   margin: 2px 0 0;
-  color: #7a7a7a;
+  color: #525866;
   letter-spacing: 0.6px;
 }
 
@@ -1023,11 +1020,11 @@ button:active, .primary-button:active, .secondary-button:active {
 .pills button {
   background: #fff;
   color: #2026ae;
-  border: 1px solid #4664e8;
+  border: 1px solid #3650d6;
   border-radius: 18px;
-  padding: 4px 16px;
-  min-height: 30px;
-  line-height: 20px;
+  padding: 6px 16px;
+  min-height: 36px;
+  line-height: 22px;
   box-shadow: none;
   letter-spacing: 1px;
   transition: background-color var(--duration-instant) var(--ease-smooth),
@@ -1093,7 +1090,7 @@ td {
 
 .table-wrap td > small {
   margin-top: 3px;
-  color: #64748b;
+  color: #475569;
   font-size: 11px;
 }
 
@@ -1142,12 +1139,13 @@ td:first-child {
 }
 
 .pagination button {
-  width: 34px;
-  height: 34px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 6px;
   border-radius: 6px;
   background: #fff;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-  color: #3456dd;
+  color: #2b47c9;
   display: grid;
   place-items: center;
   transition: transform var(--duration-instant) var(--ease-smooth),
@@ -1808,7 +1806,7 @@ td:first-child {
   transform: translateX(-50%);
   font-size: 11px;
   font-weight: 600;
-  color: #64748b;
+  color: #475569;
   white-space: nowrap;
 }
 

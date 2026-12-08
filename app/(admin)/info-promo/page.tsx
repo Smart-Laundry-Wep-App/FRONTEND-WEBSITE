@@ -324,17 +324,19 @@ export default function InfoPromo() {
                       type="button"
                       onClick={() => openEditModal(promo)}
                       title="Edit Promo"
-                      style={{ background: "none", border: "none", color: "#1b22a7", cursor: "pointer", padding: "4px" }}
+                      aria-label={`Edit promo ${promo.code}`}
+                      style={{ background: "none", border: "none", color: "#1b22a7", cursor: "pointer", padding: "6px" }}
                     >
-                      <Pencil size={15} />
+                      <Pencil size={15} aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDeletePromo(promo)}
                       title="Hapus Promo"
-                      style={{ background: "none", border: "none", color: "#dc2626", cursor: "pointer", padding: "4px" }}
+                      aria-label={`Hapus promo ${promo.code}`}
+                      style={{ background: "none", border: "none", color: "#dc2626", cursor: "pointer", padding: "6px" }}
                     >
-                      <Trash2 size={15} />
+                      <Trash2 size={15} aria-hidden="true" />
                     </button>
                   </div>
                 </td>

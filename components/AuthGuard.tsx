@@ -2,7 +2,18 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { authApi, clearAuthSession, setAuthUser } from "@/lib/api";
+import { authApi, clearAuthSession, getAuthUser, setAuthUser } from "@/lib/api";
+
+function hasAdminRole(user: { role?: string; normalizedRole?: string } | null): boolean {
+  if (!user) return false;
+  const role = String(user.role || "").toLowerCase();
+  return (
+    user.normalizedRole === "ADMIN" ||
+    role.includes("admin") ||
+    role.includes("kasir") ||
+    role.includes("operator")
+  );
+}
 
 export default function AdminAuthGuard({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -11,18 +22,17 @@ export default function AdminAuthGuard({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
 
+    const cached = getAuthUser();
+    if (hasAdminRole(cached)) {
+      setReady(true);
+    }
+
     async function verifySession() {
       try {
         const res = await authApi.getMe();
         const user = res?.data;
-        const role = String(user?.role || "").toLowerCase();
-        const isAdmin =
-          user?.normalizedRole === "ADMIN" ||
-          role.includes("admin") ||
-          role.includes("kasir") ||
-          role.includes("operator");
 
-        if (!user || !isAdmin) {
+        if (!user || !hasAdminRole(user)) {
           await authApi.logout();
           if (active) router.replace("/login");
           return;
@@ -44,7 +54,7 @@ export default function AdminAuthGuard({ children }: { children: ReactNode }) {
 
   if (!ready) {
     return (
-      <div style={{ padding: "40px", textAlign: "center", color: "#64748b" }}>
+      <div style={{ padding: "40px", textAlign: "center", color: "#475569" }}>
         Memeriksa sesi admin...
       </div>
     );

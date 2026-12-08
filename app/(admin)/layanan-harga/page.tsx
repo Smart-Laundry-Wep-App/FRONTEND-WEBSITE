@@ -330,17 +330,19 @@ export default function LayananHarga() {
                       type="button"
                       onClick={() => openEditModal(service)}
                       title="Edit Layanan"
-                      style={{ background: "none", border: "none", color: "#1b22a7", cursor: "pointer", padding: "4px" }}
+                      aria-label={`Edit layanan ${service.name}`}
+                      style={{ background: "none", border: "none", color: "#1b22a7", cursor: "pointer", padding: "6px" }}
                     >
-                      <Pencil size={15} />
+                      <Pencil size={15} aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteService(service)}
                       title="Hapus Layanan"
-                      style={{ background: "none", border: "none", color: "#dc2626", cursor: "pointer", padding: "4px" }}
+                      aria-label={`Hapus layanan ${service.name}`}
+                      style={{ background: "none", border: "none", color: "#dc2626", cursor: "pointer", padding: "6px" }}
                     >
-                      <Trash2 size={15} />
+                      <Trash2 size={15} aria-hidden="true" />
                     </button>
                   </div>
                 </td>
